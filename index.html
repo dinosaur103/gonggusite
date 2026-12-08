@@ -1201,6 +1201,9 @@
     }
 
     function renderRoom() {
+      const prevWrap = document.querySelector('.table-wrap');
+      const prevScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
+      const prevScrollTop = prevWrap ? prevWrap.scrollTop : 0;
       const locked = isRoomEffectivelyLocked();
       const stats = computeStats();
       const sortedParticipants = getSortedParticipants();
@@ -1485,6 +1488,12 @@
           </div>
         ` : ''}
       `;
+            const nextWrap = document.querySelector('.table-wrap');
+      if (nextWrap) {
+        nextWrap.scrollLeft = prevScrollLeft;
+        nextWrap.scrollTop = prevScrollTop;
+      }
+
     }
 
     // 참여자 본인 수량 변경
