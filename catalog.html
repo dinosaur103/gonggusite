@@ -17,52 +17,58 @@
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900"></div>
 
   <!-- 굿즈 등록 모달 -->
-  <div id="addItemModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5">
+  <div id="addItemModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 my-6">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-base font-bold">치이카와 도감에 굿즈 등록</h3>
         <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
       </div>
-      <form id="addItemForm" class="space-y-3" autocomplete="off">
+      <form id="addItemForm" class="space-y-3.5" autocomplete="off">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">사진 * (필수 · 자동 용량 압축)</label>
+          <input id="ciImg" type="file" accept="image/*" required class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold" />
+        </div>
+
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">굿즈 이름 *</label>
-          <input id="ciName" type="text" required placeholder="예: 치이카와 갸루 마스코트" class="w-full border rounded-lg px-3 py-2 text-sm" />
+          <input id="ciName" type="text" required placeholder="예: 치이카와 갸루 마스코트" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">카테고리</label>
-            <input id="ciCategory" type="text" placeholder="예: 마스코트, 인형, 키링" class="w-full border rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">캐릭터</label>
-            <select id="ciChar" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
-              <option value="치이카와">치이카와</option>
-              <option value="하치와레">하치와레</option>
-              <option value="우사기">우사기</option>
-              <option value="모몽가">모몽가</option>
-              <option value="랏코">랏코</option>
-              <option value="쿠리만주">쿠리만주</option>
-              <option value="시사">시사</option>
-              <option value="카니">카니</option>
-              <option value="아노코">아노코</option>
-              <option value="기타">기타</option>
-            </select>
-          </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">카테고리 * (1개 선택)</label>
+          <div id="modalCategoryChips" class="flex flex-wrap gap-1.5"></div>
         </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">캐릭터 * (다중 선택 가능 · 선택한 캐릭터에 모두 표시)</label>
+          <div id="modalCharChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">가격 (선택)</label>
-            <input id="ciPrice" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="예: 1980" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input id="ciPrice" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="예: 1980" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">발매일 (선택)</label>
-            <input id="ciDate" type="text" placeholder="예: 2026-12" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <label class="block text-xs font-semibold text-slate-600 mb-1">판매처 (선택)</label>
+            <input id="ciStore" type="text" placeholder="예: 치이카와 마켓" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
         </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">이미지 (선택, 5MB 이하)</label>
-          <input id="ciImg" type="file" accept="image/*" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold" />
+
+        <div class="flex flex-wrap gap-1 -mt-1.5">
+          ${['치이카와 마켓', '치이카와 랜드', '나가노 마켓', '크레인게임', '100엔샵', '쿠지'].map(st => `
+            <button type="button" onclick="document.getElementById('ciStore').value='${st}'"
+              class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">
+              +${st}
+            </button>
+          `).join('')}
         </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">해시태그 (선택 · 띄어쓰기 또는 쉼표로 구분)</label>
+          <input id="ciTags" type="text" placeholder="예: 매지컬 천사악마 할로윈" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
         <div class="flex gap-2 pt-2">
           <button type="button" onclick="closeAddModal()" class="flex-1 py-2 border rounded-lg text-sm font-medium text-slate-600">취소</button>
           <button id="ciSubmitBtn" type="submit" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">등록하기</button>
@@ -76,8 +82,21 @@
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_iexyYfls1bv2-DrpfNz02A_MIjA0vT7';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+    const CHIIKAWA_CATEGORIES = [
+      '마스코트',
+      '누이',
+      '아크릴',
+      '피규어',
+      '일본 지역한정 마스코트',
+      '일본 지역한정 플레이트',
+      '가챠/식완',
+      '문구/스티커',
+      '잡화/파우치',
+      '기타',
+    ];
+
     const CHIIKAWA_CHARS = [
-      '전체', '치이카와', '하치와레', '우사기', '모몽가',
+      '치이카와', '하치와레', '우사기', '모몽가',
       '랏코', '쿠리만주', '시사', '카니', '아노코', '기타'
     ];
 
@@ -90,6 +109,9 @@
       characterFilter: '전체',
       categoryFilter: '전체',
       loading: true,
+      // 모달 선택 상태
+      selectedCategory: '마스코트',
+      selectedChars: ['치이카와'],
     };
 
     function esc(str) {
@@ -106,6 +128,104 @@
       el.classList.remove('hidden');
       clearTimeout(window._t);
       window._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    async function compressImage(file, maxSide = 900, quality = 0.8) {
+      if (file.type === 'image/gif' && file.size <= 2 * 1024 * 1024) {
+        return { blob: file, ext: 'gif', mime: 'image/gif' };
+      }
+
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('이미지를 읽을 수 없습니다.'));
+          el.src = url;
+        });
+
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        let mime = 'image/webp';
+        let ext = 'webp';
+        let blob = await new Promise(res => canvas.toBlob(res, mime, quality));
+
+        if (!blob || blob.type !== 'image/webp') {
+          mime = 'image/jpeg';
+          ext = 'jpg';
+          blob = await new Promise(res => canvas.toBlob(res, mime, quality));
+        }
+
+        return { blob, ext, mime };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function parseTags(raw) {
+      if (!raw) return [];
+      return raw
+        .split(/[\s,]+/)
+        .map(t => t.replace(/^#+/, '').trim())
+        .filter(Boolean);
+    }
+
+    function renderModalChips() {
+      const catBox = document.getElementById('modalCategoryChips');
+      if (catBox) {
+        catBox.innerHTML = CHIIKAWA_CATEGORIES.map(cat => {
+          const active = state.selectedCategory === cat;
+          return `
+            <button type="button" onclick="selectModalCategory('${esc(cat)}')"
+              class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+              ${esc(cat)}
+            </button>
+          `;
+        }).join('');
+      }
+
+      const charBox = document.getElementById('modalCharChips');
+      if (charBox) {
+        charBox.innerHTML = CHIIKAWA_CHARS.map(ch => {
+          const active = state.selectedChars.includes(ch);
+          return `
+            <button type="button" onclick="toggleModalChar('${esc(ch)}')"
+              class="px-2.5 py-1 rounded-full text-xs font-bold transition ${active ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}">
+              ${active ? '✓ ' : ''}${esc(ch)}
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function selectModalCategory(cat) {
+      state.selectedCategory = cat;
+      renderModalChips();
+    }
+
+    function toggleModalChar(ch) {
+      const idx = state.selectedChars.indexOf(ch);
+      if (idx >= 0) {
+        state.selectedChars.splice(idx, 1);
+      } else {
+        state.selectedChars.push(ch);
+      }
+      renderModalChips();
     }
 
     async function init() {
@@ -172,6 +292,10 @@
         return;
       }
       document.getElementById('addItemForm').reset();
+      state.selectedCategory = '마스코트';
+      state.selectedChars = ['치이카와'];
+      renderModalChips();
+
       const el = document.getElementById('addItemModal');
       el.classList.remove('hidden');
       el.classList.add('flex');
@@ -185,28 +309,38 @@
 
     document.getElementById('addItemForm').onsubmit = async (e) => {
       e.preventDefault();
+      const file = document.getElementById('ciImg').files[0];
+      if (!file) {
+        showToast('사진을 반드시 선택해 주세요.', true);
+        return;
+      }
+      if (state.selectedChars.length === 0) {
+        showToast('캐릭터를 1개 이상 선택해 주세요.', true);
+        return;
+      }
+
       const btn = document.getElementById('ciSubmitBtn');
       btn.disabled = true;
-      btn.textContent = '등록 중...';
+      btn.textContent = '압축 및 등록 중...';
 
       try {
+        if (file.size > 15 * 1024 * 1024) throw new Error('원본 이미지는 15MB 이하만 업로드할 수 있습니다.');
+        const compressed = await compressImage(file);
+        const path = `catalog/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${compressed.ext}`;
+        const { error: upErr } = await sb.storage.from('product-images').upload(path, compressed.blob, {
+          contentType: compressed.mime,
+        });
+        if (upErr) throw upErr;
+        const imageUrl = sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+
         const name = document.getElementById('ciName').value.trim();
-        const category = document.getElementById('ciCategory').value.trim() || '기타';
-        const characterName = document.getElementById('ciChar').value || '기타';
+        const category = state.selectedCategory || '기타';
+        const characterName = state.selectedChars.join(', ');
         const priceRaw = document.getElementById('ciPrice').value.trim();
         const price = priceRaw ? Number(priceRaw) : null;
-        const releaseDate = document.getElementById('ciDate').value.trim() || null;
-        const file = document.getElementById('ciImg').files[0];
-
-        let imageUrl = null;
-        if (file) {
-          if (file.size > 5 * 1024 * 1024) throw new Error('이미지는 5MB 이하만 업로드할 수 있습니다.');
-          const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const path = `catalog/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-          const { error: upErr } = await sb.storage.from('product-images').upload(path, file);
-          if (upErr) throw upErr;
-          imageUrl = sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
-        }
+        const storeName = document.getElementById('ciStore').value.trim() || null;
+        const tagsArr = parseTags(document.getElementById('ciTags').value);
+        const hashtags = tagsArr.length > 0 ? tagsArr.map(t => `#${t}`).join(' ') : null;
 
         const { error } = await sb.rpc('api_add_catalog_item', {
           p_token: state.user.token,
@@ -214,8 +348,9 @@
           p_category: category,
           p_character_name: characterName,
           p_price: price,
-          p_release_date: releaseDate,
           p_image_url: imageUrl,
+          p_hashtags: hashtags,
+          p_store_name: storeName,
         });
         if (error) throw error;
 
@@ -230,6 +365,11 @@
       }
     };
 
+    function filterByTag(tag) {
+      state.search = `#${tag}`;
+      render();
+    }
+
     function render() {
       const total = state.items.length;
       const ownedCount = state.items.filter(i => state.collection[i.id] === 'owned').length;
@@ -237,18 +377,23 @@
       const wishCount = state.items.filter(i => state.collection[i.id] === 'wishlist').length;
       const percent = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
-      const categories = ['전체', ...new Set(state.items.map(i => i.category).filter(Boolean))];
+      const filterChars = ['전체', ...CHIIKAWA_CHARS];
+      const filterCats = ['전체', ...CHIIKAWA_CATEGORIES];
 
       const filtered = state.items.filter(item => {
         const st = state.collection[item.id] || null;
         if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
+
         if (state.characterFilter !== '전체') {
-          if (!(item.character_name || '').includes(state.characterFilter)) return false;
+          const itemChars = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+          if (!itemChars.includes(state.characterFilter)) return false;
         }
+
         if (state.categoryFilter !== '전체' && item.category !== state.categoryFilter) return false;
+
         if (state.search) {
           const q = state.search.toLowerCase();
-          const text = `${item.name} ${item.category} ${item.character_name}`.toLowerCase();
+          const text = `${item.name} ${item.category} ${item.character_name} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
           if (!text.includes(q)) return false;
         }
         return true;
@@ -291,13 +436,18 @@
 
         <!-- 검색 & 필터 -->
         <div class="bg-white rounded-2xl shadow-sm border p-4 mb-5 space-y-3">
-          <input
-            type="text"
-            value="${esc(state.search)}"
-            oninput="state.search=this.value; render();"
-            placeholder="치이카와 굿즈 이름, 카테고리 검색..."
-            class="w-full border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+          <div class="relative">
+            <input
+              type="text"
+              value="${esc(state.search)}"
+              oninput="state.search=this.value; render();"
+              placeholder="굿즈 이름, #해시태그, 판매처 검색..."
+              class="w-full border rounded-xl px-3.5 py-2 pr-14 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            ${state.search ? `
+              <button onclick="state.search=''; render();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700">초기화</button>
+            ` : ''}
+          </div>
 
           <!-- 보유 상태 필터 -->
           <div class="flex flex-wrap gap-1.5">
@@ -316,7 +466,7 @@
 
           <!-- 치이카와 캐릭터 필터 -->
           <div class="flex flex-wrap gap-1.5 pt-2 border-t">
-            ${CHIIKAWA_CHARS.map(ch => `
+            ${filterChars.map(ch => `
               <button onclick="state.characterFilter='${ch}'; render();"
                 class="px-2.5 py-1 rounded-full text-xs font-bold transition ${state.characterFilter === ch ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
                 ${ch}
@@ -325,16 +475,14 @@
           </div>
 
           <!-- 카테고리 필터 -->
-          ${categories.length > 1 ? `
-            <div class="flex flex-wrap gap-1.5 pt-2 border-t">
-              ${categories.map(cat => `
-                <button onclick="state.categoryFilter='${esc(cat)}'; render();"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${state.categoryFilter === cat ? 'bg-slate-800 text-white' : 'bg-slate-50 border text-slate-600 hover:bg-slate-100'}">
-                  ${esc(cat)}
-                </button>
-              `).join('')}
-            </div>
-          ` : ''}
+          <div class="flex flex-wrap gap-1.5 pt-2 border-t">
+            ${filterCats.map(cat => `
+              <button onclick="state.categoryFilter='${esc(cat)}'; render();"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${state.categoryFilter === cat ? 'bg-slate-800 text-white' : 'bg-slate-50 border text-slate-600 hover:bg-slate-100'}">
+                ${esc(cat)}
+              </button>
+            `).join('')}
+          </div>
         </div>
 
         <!-- 도감 카드 그리드 -->
@@ -353,6 +501,9 @@
               const isShipping = st === 'shipping';
               const isWish = st === 'wishlist';
               const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
+              const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+              const tagList = parseTags(item.hashtags);
+
               return `
                 <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
                   <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
@@ -368,12 +519,26 @@
                     <div>
                       <div class="flex flex-wrap gap-1 mb-1">
                         <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
-                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(item.character_name)}</span>
+                        ${charList.map(ch => `
+                          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
+                        `).join('')}
                       </div>
                       <div class="text-xs sm:text-sm font-bold text-slate-800 leading-snug line-clamp-2">${esc(item.name)}</div>
-                      <div class="text-[11px] text-slate-400 mt-1">
-                        ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.release_date ? ' · ' : ''}${item.release_date ? esc(item.release_date) : ''}
-                      </div>
+                      ${(item.price || item.store_name) ? `
+                        <div class="text-[11px] text-slate-500 mt-1">
+                          ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
+                        </div>
+                      ` : ''}
+                      ${tagList.length > 0 ? `
+                        <div class="flex flex-wrap gap-1 mt-1.5">
+                          ${tagList.map(tag => `
+                            <button type="button" onclick="filterByTag('${esc(tag)}')"
+                              class="text-[10px] font-semibold text-indigo-600 hover:underline">
+                              #${esc(tag)}
+                            </button>
+                          `).join('')}
+                        </div>
+                      ` : ''}
                     </div>
                     <div class="grid grid-cols-3 gap-1 mt-3">
                       <button onclick="toggleStatus('${item.id}', 'owned')"
