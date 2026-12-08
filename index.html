@@ -811,8 +811,28 @@
       goView('create');
     }
 
-    function renderTemplates() {
+        function renderTemplates() {
       const list = state.templates || [];
+      const popularList = [...list]
+        .sort((a, b) => (b.template_uses || 0) - (a.template_uses || 0))
+        .slice(0, 5);
+      const latestList = [...list]
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+      const renderTplItem = (t) => `
+        <button onclick="useTemplate('${esc(t.id)}')" class="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">상품 ${t.product_count}개</span>
+              <span class="text-[11px] text-slate-400 font-mono">#${esc(t.id)}</span>
+              <span class="text-[11px] text-slate-500">사용 ${t.template_uses}회</span>
+            </div>
+            <div class="text-sm font-bold text-slate-800 truncate">${esc(t.title)}</div>
+          </div>
+          <span class="text-xs text-emerald-700 font-bold shrink-0">사용하기 &rarr;</span>
+        </button>
+      `;
+
       document.getElementById('app').innerHTML = `
         <div class="max-w-2xl mx-auto">
           ${renderTopNav()}
@@ -825,34 +845,36 @@
 
           <div class="bg-white rounded-2xl shadow-sm border p-4 mb-5">
             <label class="block text-xs font-bold text-slate-700 mb-2">템플릿 이름 또는 방 코드로 찾기</label>
-            <form id="tplSearchForm" class="flex gap-2">
-              <input id="tplSearchInput" type="text" value="${esc(state.templateSearch)}" placeholder="예: 치이카와, 방 코드 입력" class="flex-1 border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <form id="tplSearchForm" class="flex gap-2 w-full">
+              <input id="tplSearchInput" type="text" value="${esc(state.templateSearch)}" placeholder="예: 치이카와, 방 코드 입력" class="flex-1 min-w-0 border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shrink-0">검색</button>
             </form>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-sm border p-5">
+          <div class="bg-white rounded-2xl shadow-sm border p-5 mb-4">
             <div class="flex items-center justify-between mb-3">
-              <h3 class="text-base font-extrabold text-slate-800">인기 템플릿 (${list.length})</h3>
+              <h3 class="text-base font-extrabold text-slate-800">인기 템플릿 (${popularList.length})</h3>
               <button onclick="fetchTemplates()" class="text-xs text-slate-400 hover:text-slate-700">새로고침</button>
             </div>
-            ${state.templatesLoading ? '<p class="text-xs text-slate-400 py-6 text-center">불러오는 중...</p>' : list.length === 0 ? `
+            ${state.templatesLoading ? '<p class="text-xs text-slate-400 py-6 text-center">불러오는 중...</p>' : popularList.length === 0 ? `
               <p class="text-xs text-slate-400 py-6 text-center">공개된 템플릿이 아직 없습니다.<br/>공구주 관리에서 내 공구를 공개 템플릿으로 등록해 보세요!</p>
             ` : `
               <div class="space-y-2.5">
-                ${list.map(t => `
-                  <button onclick="useTemplate('${esc(t.id)}')" class="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2 mb-0.5">
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">상품 ${t.product_count}개</span>
-                        <span class="text-[11px] text-slate-400 font-mono">#${esc(t.id)}</span>
-                        <span class="text-[11px] text-slate-500">사용 ${t.template_uses}회</span>
-                      </div>
-                      <div class="text-sm font-bold text-slate-800 truncate">${esc(t.title)}</div>
-                    </div>
-                    <span class="text-xs text-emerald-700 font-bold shrink-0">사용하기 &rarr;</span>
-                  </button>
-                `).join('')}
+                ${popularList.map(renderTplItem).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-base font-extrabold text-slate-800">모든 템플릿 (${latestList.length})</h3>
+              <span class="text-xs text-slate-400">최신순</span>
+            </div>
+            ${state.templatesLoading ? '<p class="text-xs text-slate-400 py-6 text-center">불러오는 중...</p>' : latestList.length === 0 ? `
+              <p class="text-xs text-slate-400 py-6 text-center">등록된 템플릿이 없습니다.</p>
+            ` : `
+              <div class="space-y-2.5">
+                ${latestList.map(renderTplItem).join('')}
               </div>
             `}
           </div>
@@ -865,6 +887,7 @@
         fetchTemplates();
       };
     }
+
 
     // 4. 내 공구 확인하기 화면
     async function fetchMyRooms() {
