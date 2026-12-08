@@ -84,9 +84,9 @@
     const state = {
       user: null,
       items: [],
-      collection: {},
+      collection: {}, // { itemId: 'owned' | 'shipping' | 'wishlist' }
       search: '',
-      statusFilter: 'all',
+      statusFilter: 'all', // all | owned | shipping | wishlist
       characterFilter: '전체',
       categoryFilter: '전체',
       loading: true,
@@ -95,7 +95,8 @@
     function esc(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function showToast(msg, isError = false) {
@@ -232,13 +233,14 @@
     function render() {
       const total = state.items.length;
       const ownedCount = state.items.filter(i => state.collection[i.id] === 'owned').length;
+      const shippingCount = state.items.filter(i => state.collection[i.id] === 'shipping').length;
       const wishCount = state.items.filter(i => state.collection[i.id] === 'wishlist').length;
       const percent = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
       const categories = ['전체', ...new Set(state.items.map(i => i.category).filter(Boolean))];
 
       const filtered = state.items.filter(item => {
-        const st = state.collection[item.id] || 'unowned';
+        const st = state.collection[item.id] || null;
         if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
         if (state.characterFilter !== '전체') {
           if (!(item.character_name || '').includes(state.characterFilter)) return false;
@@ -279,7 +281,7 @@
             </div>
             <div class="text-right">
               <div class="text-lg font-extrabold text-emerald-600">${percent}%</div>
-              <div class="text-[11px] text-slate-500">보유 ${ownedCount} / 전체 ${total} · 위시 ${wishCount}</div>
+              <div class="text-[11px] text-slate-500">보유 ${ownedCount} / 전체 ${total} · 배송중 ${shippingCount} · 위시 ${wishCount}</div>
             </div>
           </div>
           <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -302,8 +304,8 @@
             ${[
               ['all', `전체 (${total})`],
               ['owned', `보유 (${ownedCount})`],
+              ['shipping', `배송중 (${shippingCount})`],
               ['wishlist', `위시 (${wishCount})`],
-              ['unowned', `미보유 (${total - ownedCount - wishCount})`],
             ].map(([val, label]) => `
               <button onclick="state.statusFilter='${val}'; render();"
                 class="px-3 py-1 rounded-full text-xs font-bold transition ${state.statusFilter === val ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
@@ -348,15 +350,18 @@
             ${filtered.map(item => {
               const st = state.collection[item.id] || null;
               const isOwned = st === 'owned';
+              const isShipping = st === 'shipping';
               const isWish = st === 'wishlist';
+              const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
               return `
-                <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${isOwned ? 'ring-2 ring-emerald-500' : ''}">
+                <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
                   <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
                     ${item.image_url
-                      ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" class="w-full h-full object-cover ${!isOwned ? 'opacity-90' : ''}" />`
+                      ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" class="w-full h-full object-cover ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
                       : `<span class="text-3xl opacity-30">🦖</span>`
                     }
                     ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow">보유중</span>` : ''}
+                    ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow">배송중</span>` : ''}
                     ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow">위시</span>` : ''}
                   </div>
                   <div class="p-3 flex-1 flex flex-col justify-between">
@@ -370,10 +375,14 @@
                         ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.release_date ? ' · ' : ''}${item.release_date ? esc(item.release_date) : ''}
                       </div>
                     </div>
-                    <div class="grid grid-cols-2 gap-1.5 mt-3">
+                    <div class="grid grid-cols-3 gap-1 mt-3">
                       <button onclick="toggleStatus('${item.id}', 'owned')"
                         class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
                         ${isOwned ? '✓ 보유' : '보유'}
+                      </button>
+                      <button onclick="toggleStatus('${item.id}', 'shipping')"
+                        class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
+                        ${isShipping ? '배송중' : '배송'}
                       </button>
                       <button onclick="toggleStatus('${item.id}', 'wishlist')"
                         class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
