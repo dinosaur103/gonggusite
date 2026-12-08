@@ -148,6 +148,10 @@
           </div>
         </div>
         <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">1인당 최대 수량 (비우면 제한 없음)</label>
+          <input id="epMaxPerPerson" type="text" inputmode="numeric" autocomplete="off" pattern="^[1-9][0-9]*$" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="제한 없음" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">새 상품 이미지로 변경 (선택, 5MB 이하)</label>
           <input id="epImg" type="file" accept="image/*" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold" />
           <label id="epRemoveImgWrap" class="hidden items-center gap-2 mt-2 text-xs text-rose-600 font-medium cursor-pointer">
@@ -207,10 +211,6 @@
   </div>
 
   <script>
-    // ========================================================
-    // 아래 한 줄의 Publishable key만 본인 키로 바꿔 주세요!
-    // (양옆 작은따옴표 ''를 꼭 유지해 주세요)
-    // ========================================================
     const SUPABASE_URL = 'https://zoodlhvqcesekmonzotz.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_iexyYfls1bv2-DrpfNz02A_MIjA0vT7';
 
@@ -223,7 +223,11 @@
       user: null,
       myRooms: { hosted: [], joined: [] },
       myRoomsLoading: false,
+      templates: [],
+      templatesLoading: false,
+      templateSearch: '',
       roomId: null,
+      templateRoomId: null,
       room: null,
       products: [],
       participants: [],
@@ -318,6 +322,7 @@
         const url = new URL(window.location.href);
         if (roomId) url.searchParams.set('room', roomId);
         else url.searchParams.delete('room');
+        url.searchParams.delete('template');
         url.hash = '';
         window.history.pushState({}, '', url);
         if (!roomId) state.view = homeView;
@@ -326,6 +331,11 @@
     }
 
     function goView(nextView) {
+      if (nextView === 'create' && !state.user) {
+        showToast('공구 만들기는 로그인 후 이용할 수 있습니다.', true);
+        openAuthModal('login');
+        return;
+      }
       state.view = nextView;
       if (state.roomId) {
         navigateToRoom(null, nextView);
@@ -334,6 +344,9 @@
       if (nextView === 'my') {
         renderMyRooms();
         if (state.user) fetchMyRooms();
+      } else if (nextView === 'templates') {
+        renderTemplates();
+        fetchTemplates();
       } else if (nextView === 'create') {
         renderCreateRoom();
       } else {
@@ -347,6 +360,7 @@
       }
       const url = new URL(window.location.href);
       url.searchParams.set('room', roomId);
+      url.searchParams.delete('template');
       url.hash = '';
       return url.toString();
     }
@@ -417,6 +431,7 @@
       if (msg.includes('WRONG_PIN')) return '이미 사용 중인 닉네임입니다. 본인이 맞다면 4자리 비밀번호를 확인해 주세요.';
       if (msg.includes('ROOM_LOCKED')) return '공구가 확정되었거나 마감되어 수정할 수 없습니다.';
       if (msg.includes('SOLD_OUT')) return '최대 수량에 도달해 품절된 상품입니다.';
+      if (msg.includes('PER_PERSON_LIMIT')) return '1인당 구매 제한 수량을 초과했습니다.';
       if (msg.includes('INVALID_PIN_FORMAT')) return '비밀번호는 숫자 4자리로 입력해 주세요.';
       if (msg.includes('SHORT_PIN')) return '공구주 비밀번호는 4자리 이상 입력해 주세요.';
       if (msg.includes('ROOM_NOT_FOUND')) return '존재하지 않는 공구 방입니다.';
@@ -528,6 +543,9 @@
         } else if (state.view === 'my') {
           renderMyRooms();
           await fetchMyRooms();
+        } else if (state.view === 'templates') {
+          renderTemplates();
+          await fetchTemplates();
         } else if (state.view === 'create') {
           renderCreateRoom();
         } else {
@@ -555,8 +573,11 @@
         await loadRoomData();
       } else if (state.view === 'my') {
         renderMyRooms();
+      } else if (state.view === 'templates') {
+        renderTemplates();
       } else if (state.view === 'create') {
-        renderCreateRoom();
+        state.view = 'landing';
+        renderLanding();
       } else {
         renderLanding();
       }
@@ -589,10 +610,26 @@
       await restoreUserSession();
 
       state.roomId = getRoomIdFromUrl();
+      const tplParam = new URLSearchParams(window.location.search).get('template');
+      if (tplParam && !state.roomId) {
+        state.templateRoomId = tplParam.trim();
+        state.view = 'create';
+      }
+
       if (!state.roomId) {
+        if (state.view === 'create' && !state.user) {
+          state.view = 'landing';
+          renderLanding();
+          showToast('공구 만들기는 로그인 후 이용할 수 있습니다.', true);
+          openAuthModal('login');
+          return;
+        }
         if (state.view === 'my') {
           renderMyRooms();
           if (state.user) await fetchMyRooms();
+        } else if (state.view === 'templates') {
+          renderTemplates();
+          await fetchTemplates();
         } else if (state.view === 'create') {
           renderCreateRoom();
         } else {
@@ -634,12 +671,15 @@
               <button onclick="goView('my')" class="w-full py-4 px-6 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-200 hover:border-emerald-500 text-base sm:text-lg font-bold shadow-sm transition">
                 내 공구 확인하기
               </button>
+              <button onclick="goView('templates')" class="w-full py-4 px-6 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-200 hover:border-emerald-500 text-base sm:text-lg font-bold shadow-sm transition">
+                템플릿 보기
+              </button>
             </div>
 
             <p class="text-xs text-slate-400 mt-8 leading-relaxed max-w-sm">
               ${state.user
                 ? `<b class="text-emerald-700">${esc(state.user.username)}</b>님으로 로그인되어 있어요. 만들고 참여한 공구가 자동으로 저장됩니다.`
-                : '로그인 없이도 바로 공구를 만들고 이 기기에서 확인할 수 있어요.<br/>다른 기기에서도 확인하려면 오른쪽 위에서 로그인해 주세요.'}
+                : '공구 만들기는 로그인 후 이용할 수 있어요.<br/>오른쪽 위에서 간편하게 로그인해 주세요.'}
             </p>
           </div>
         </div>
@@ -648,6 +688,12 @@
 
     // 2. 공구 만들기 화면
     function renderCreateRoom() {
+      if (!state.user) {
+        goView('landing');
+        showToast('공구 만들기는 로그인 후 이용할 수 있습니다.', true);
+        openAuthModal('login');
+        return;
+      }
       document.getElementById('app').innerHTML = `
         <div class="max-w-lg mx-auto">
           ${renderTopNav()}
@@ -656,7 +702,7 @@
           <div class="bg-white rounded-2xl shadow-sm border p-6">
             <div class="flex items-center justify-between mb-4">
               <h2 class="text-lg font-extrabold text-slate-900">새 공구 방 만들기</h2>
-              ${state.user ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">내 계정에 자동 저장</span>` : ''}
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">내 계정에 자동 저장</span>
             </div>
             <form id="createRoomForm" class="space-y-4" autocomplete="off">
               <div>
@@ -683,6 +729,10 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">자동 마감 시각 (선택)</label>
                 <input id="crDeadline" type="datetime-local" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 <p class="text-[11px] text-slate-400 mt-0.5">비워두면 공구주가 확정 버튼을 누를 때까지 열려 있습니다.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">상품 템플릿 방 코드 (선택)</label>
+                <input id="crTemplate" type="text" value="${esc(state.templateRoomId || '')}" placeholder="공유받은 방 코드를 넣으면 상품 목록이 자동 복사됩니다" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
               <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition">
                 공구 방 생성하기
@@ -720,6 +770,19 @@
           return;
         }
 
+        const tplRaw = (document.getElementById('crTemplate')?.value || '').trim();
+        const tplMatch = tplRaw.match(/(?:template|room)=([a-zA-Z0-9_-]+)/);
+        const tplId = tplMatch ? tplMatch[1] : tplRaw;
+        if (tplId) {
+          await sb.rpc('api_clone_products', {
+            p_source_room_id: tplId,
+            p_target_room_id: data,
+            p_host_pin: pin,
+            p_user_token: state.user?.token || null,
+          });
+        }
+        state.templateRoomId = null;
+
         localStorage.setItem(`gg_host_${data}`, pin);
         saveRecentRoom(data, title, 'host');
         showToast('공구 방이 생성되었습니다! 이제 상품을 등록해 보세요.');
@@ -727,7 +790,83 @@
       };
     }
 
-    // 3. 내 공구 확인하기 화면
+    // 3. 공구 템플릿 찾기 화면
+    async function fetchTemplates() {
+      state.templatesLoading = true;
+      renderTemplates();
+      const { data, error } = await sb.rpc('api_get_templates', {
+        p_search: state.templateSearch || null,
+      });
+      state.templatesLoading = false;
+      if (error) {
+        showToast(parseRpcError(error), true);
+      } else {
+        state.templates = data || [];
+      }
+      renderTemplates();
+    }
+
+    function useTemplate(roomId) {
+      state.templateRoomId = roomId;
+      goView('create');
+    }
+
+    function renderTemplates() {
+      const list = state.templates || [];
+      document.getElementById('app').innerHTML = `
+        <div class="max-w-2xl mx-auto">
+          ${renderTopNav()}
+          <div class="flex items-center justify-between mb-4">
+            <button onclick="goView('landing')" class="text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1">&larr; 처음으로</button>
+            <button onclick="goView('create')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ 새 공구 만들기</button>
+          </div>
+
+          <h2 class="text-xl font-extrabold text-slate-900 mb-4">공구 템플릿 찾기</h2>
+
+          <div class="bg-white rounded-2xl shadow-sm border p-4 mb-5">
+            <label class="block text-xs font-bold text-slate-700 mb-2">템플릿 이름 또는 방 코드로 찾기</label>
+            <form id="tplSearchForm" class="flex gap-2">
+              <input id="tplSearchInput" type="text" value="${esc(state.templateSearch)}" placeholder="예: 치이카와, 방 코드 입력" class="flex-1 border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shrink-0">검색</button>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-base font-extrabold text-slate-800">인기 템플릿 (${list.length})</h3>
+              <button onclick="fetchTemplates()" class="text-xs text-slate-400 hover:text-slate-700">새로고침</button>
+            </div>
+            ${state.templatesLoading ? '<p class="text-xs text-slate-400 py-6 text-center">불러오는 중...</p>' : list.length === 0 ? `
+              <p class="text-xs text-slate-400 py-6 text-center">공개된 템플릿이 아직 없습니다.<br/>공구주 관리에서 내 공구를 공개 템플릿으로 등록해 보세요!</p>
+            ` : `
+              <div class="space-y-2.5">
+                ${list.map(t => `
+                  <button onclick="useTemplate('${esc(t.id)}')" class="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 mb-0.5">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">상품 ${t.product_count}개</span>
+                        <span class="text-[11px] text-slate-400 font-mono">#${esc(t.id)}</span>
+                        <span class="text-[11px] text-slate-500">사용 ${t.template_uses}회</span>
+                      </div>
+                      <div class="text-sm font-bold text-slate-800 truncate">${esc(t.title)}</div>
+                    </div>
+                    <span class="text-xs text-emerald-700 font-bold shrink-0">사용하기 &rarr;</span>
+                  </button>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('tplSearchForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.templateSearch = document.getElementById('tplSearchInput').value.trim();
+        fetchTemplates();
+      };
+    }
+
+    // 4. 내 공구 확인하기 화면
     async function fetchMyRooms() {
       if (!state.user) return;
       state.myRoomsLoading = true;
@@ -913,7 +1052,7 @@
       state.verifiedHostKey = checkKey;
     }
 
-    // 4. 공구 방 데이터 불러오기
+    // 5. 공구 방 데이터 불러오기
     async function loadRoomData() {
       const [roomRes, prodRes, partRes, ordRes, logRes] = await Promise.all([
         sb.from('rooms').select('*').eq('id', state.roomId).maybeSingle(),
@@ -1081,6 +1220,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="copyRoomLink()" class="px-3 py-1.5 rounded-lg border text-xs font-semibold bg-white hover:bg-slate-50">링크 복사</button>
+              <button onclick="copyTemplateLink()" class="px-3 py-1.5 rounded-lg border border-emerald-200 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100">템플릿 공유</button>
               <button onclick="exportCsv()" class="px-3 py-1.5 rounded-lg border text-xs font-semibold bg-white hover:bg-slate-50">엑셀(CSV) 저장</button>
               <button onclick="openHostManager()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800">공구주 관리</button>
             </div>
@@ -1170,6 +1310,7 @@
                               }
                             </div>
                           ` : ''}
+                          ${prod.max_per_person ? `<div class="mt-1"><span class="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">1인 최대 ${prod.max_per_person}개</span></div>` : ''}
                         </th>
                       `;
                     }).join('')}
@@ -1209,6 +1350,7 @@
                           const qty = stats.orderMap.get(`${part.id}_${prod.id}`) || 0;
                           const prodTotal = stats.productTotals.get(prod.id) || 0;
                           const isSoldOutForAdd = prod.max_qty && prodTotal >= prod.max_qty;
+                          const isPerPersonMax = prod.max_per_person && qty >= prod.max_per_person;
                           const cellKey = `${part.id}_${prod.id}`;
                           const isBusy = state.busyCells.has(cellKey);
 
@@ -1231,7 +1373,7 @@
                                 <div class="inline-flex items-center gap-1 bg-emerald-600 text-white rounded-lg p-0.5 shadow-sm">
                                   <button ${isBusy ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-emerald-700 font-bold text-sm flex items-center justify-center">-</button>
                                   <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
-                                  <button ${isBusy || isSoldOutForAdd ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-700'} font-bold text-sm flex items-center justify-center">+</button>
+                                  <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-700'} font-bold text-sm flex items-center justify-center">+</button>
                                 </div>
                               </td>`;
                           }
@@ -1255,7 +1397,7 @@
                                 <div class="inline-flex items-center gap-1 bg-slate-800 text-white rounded-lg p-0.5 shadow-sm">
                                   <button ${isBusy ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-slate-700 font-bold text-sm flex items-center justify-center">-</button>
                                   <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
-                                  <button ${isBusy || isSoldOutForAdd ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'} font-bold text-sm flex items-center justify-center">+</button>
+                                  <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'} font-bold text-sm flex items-center justify-center">+</button>
                                 </div>
                               </td>`;
                           }
@@ -1295,7 +1437,7 @@
           `}
         </div>
 
-        <!-- 표 밑 파란색 배경 수정사항 기록 -->
+        <!-- 표 밑 수정사항 기록 -->
         ${state.logs.length > 0 ? `
           <div class="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
             <div class="flex items-center justify-between mb-2">
@@ -1548,6 +1690,7 @@
       document.getElementById('epName').value = p.name;
       document.getElementById('epPrice').value = p.price_foreign;
       document.getElementById('epMax').value = p.max_qty ?? '';
+      document.getElementById('epMaxPerPerson').value = p.max_per_person ?? '';
       document.getElementById('epImg').value = '';
       const rmWrap = document.getElementById('epRemoveImgWrap');
       const rmChk = document.getElementById('epRemoveImg');
@@ -1574,6 +1717,8 @@
         const price = Number(document.getElementById('epPrice').value);
         const maxRaw = document.getElementById('epMax').value.trim();
         const maxQty = maxRaw ? parseInt(maxRaw, 10) : null;
+        const maxPerPersonRaw = document.getElementById('epMaxPerPerson').value.trim();
+        const maxPerPerson = maxPerPersonRaw ? parseInt(maxPerPersonRaw, 10) : null;
         const file = document.getElementById('epImg').files[0];
         const removeImg = document.getElementById('epRemoveImg').checked;
 
@@ -1590,6 +1735,15 @@
           p_user_token: state.user?.token || null,
         });
         if (error) throw error;
+
+        const { error: limitErr } = await sb.rpc('api_set_max_per_person', {
+          p_room_id: state.roomId,
+          p_host_pin: state.hostPin || '',
+          p_product_id: productId,
+          p_max_per_person: maxPerPerson,
+          p_user_token: state.user?.token || null,
+        });
+        if (limitErr) throw limitErr;
 
         closeModal('editProdModal');
         showToast('상품 정보가 수정되었습니다.');
@@ -1620,6 +1774,21 @@
           </div>
           <button onclick="toggleLock(${!r.is_locked})" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold text-white ${r.is_locked ? 'bg-slate-700 hover:bg-slate-800' : 'bg-rose-600 hover:bg-rose-700'}">
             ${r.is_locked ? '잠금 해제' : '공구 확정(잠금)'}
+          </button>
+        </div>
+
+        <!-- 공개 템플릿 등록 -->
+        <div class="p-4 rounded-xl border bg-slate-50 border-slate-200 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-bold text-slate-800">
+              ${r.is_public_template ? '공개 템플릿으로 공유 중입니다' : '이 방의 상품을 템플릿으로 공유'}
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">
+              ${r.is_public_template ? '다른 공구주들이 [템플릿 보기]에서 이 상품 목록을 복사해 쓸 수 있어요.' : '등록하면 [템플릿 보기] 목록에 올라가 다른 사람도 상품 목록을 복사할 수 있어요.'}
+            </div>
+          </div>
+          <button onclick="togglePublicTemplate(${!r.is_public_template})" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${r.is_public_template ? 'bg-slate-600 hover:bg-slate-700' : 'bg-emerald-600 hover:bg-emerald-700'}">
+            ${r.is_public_template ? '공유 해제' : '템플릿 등록'}
           </button>
         </div>
 
@@ -1662,7 +1831,7 @@
                     ${p.image_url ? `<img src="${esc(p.image_url)}" class="w-10 h-10 rounded object-cover border bg-white shrink-0" />` : ''}
                     <div class="min-w-0">
                       <div class="text-xs font-bold truncate">${esc(p.name)}</div>
-                      <div class="text-[11px] text-slate-500">가격: ${Number(p.price_foreign).toLocaleString()} ${p.max_qty ? `· 최대 ${p.max_qty}개` : '· 무제한'}</div>
+                      <div class="text-[11px] text-slate-500">가격: ${Number(p.price_foreign).toLocaleString()} ${p.max_qty ? `· 최대 ${p.max_qty}개` : '· 무제한'}${p.max_per_person ? ` · 1인 최대 ${p.max_per_person}개` : ''}</div>
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
@@ -1708,7 +1877,8 @@
           </form>
         </div>
 
-        <div class="text-right">
+        <div class="flex items-center justify-between pt-2 border-t">
+          <button onclick="deleteRoom()" class="text-xs font-bold text-rose-600 hover:text-rose-800 underline">공구방 폐쇄(영구 삭제)</button>
           <button onclick="logoutHost()" class="text-xs text-slate-400 underline hover:text-slate-600">공구주 비밀번호 인증 해제</button>
         </div>
       `;
@@ -1781,6 +1951,22 @@
       };
     }
 
+    async function togglePublicTemplate(nextPublic) {
+      const { error } = await sb.rpc('api_toggle_template', {
+        p_room_id: state.roomId,
+        p_host_pin: state.hostPin || '',
+        p_is_public: nextPublic,
+        p_user_token: state.user?.token || null,
+      });
+      if (error) {
+        showToast(parseRpcError(error), true);
+        return;
+      }
+      showToast(nextPublic ? '공개 템플릿으로 등록되었습니다!' : '공개 템플릿 등록이 해제되었습니다.');
+      await loadRoomData();
+      renderHostPanel();
+    }
+
     async function toggleLock(nextLocked) {
       const { error } = await sb.rpc('api_update_room', {
         p_room_id: state.roomId,
@@ -1819,6 +2005,26 @@
       renderHostPanel();
     }
 
+    async function deleteRoom() {
+      if (!confirm('정말 이 공구방을 폐쇄(삭제)할까요?\n등록된 상품과 모든 참여자 주문 내역이 영구 삭제되며 복구할 수 없습니다.')) return;
+      const { error } = await sb.rpc('api_delete_room', {
+        p_room_id: state.roomId,
+        p_host_pin: state.hostPin || '',
+        p_user_token: state.user?.token || null,
+      });
+      if (error) {
+        showToast(parseRpcError(error), true);
+        return;
+      }
+      localStorage.removeItem(`gg_host_${state.roomId}`);
+      localStorage.removeItem(`gg_me_${state.roomId}`);
+      const recent = JSON.parse(localStorage.getItem('gg_recent_rooms') || '[]');
+      localStorage.setItem('gg_recent_rooms', JSON.stringify(recent.filter(r => r.id !== state.roomId)));
+      closeModal('hostPanelModal');
+      showToast('공구방이 폐쇄(삭제)되었습니다.');
+      navigateToRoom(null, 'landing');
+    }
+
     function logoutHost() {
       state.hostPin = null;
       state.isHostVerified = false;
@@ -1836,6 +2042,19 @@
         showToast('공구 방 링크가 복사되었습니다!');
       } catch {
         prompt('아래 링크를 복사해 공유하세요:', url);
+      }
+    }
+
+    async function copyTemplateLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      url.searchParams.set('template', state.roomId);
+      url.hash = '';
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        showToast('상품 템플릿 공유 링크가 복사되었습니다!');
+      } catch {
+        prompt('아래 템플릿 링크를 복사해 공유하세요:', url.toString());
       }
     }
 
