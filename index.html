@@ -218,6 +218,7 @@
 
     // 전역 상태
     const state = {
+      tableTransposed: window.innerWidth < 768,
       view: 'landing',
       authMode: 'login',
       user: null,
@@ -1202,7 +1203,82 @@
 
       return { orderMap, productTotals, partForeignSums, partTotalQtys, activeBuyers, rate, totalShipping, shippingPerPerson };
     }
+function toggleTableTranspose() {
+      state.tableTransposed = !state.tableTransposed;
+      if (typeof render === 'function') render();
+      else if (typeof renderRoom === 'function') renderRoom();
+      const wrap = document.querySelector('.table-wrap');
+      if (wrap) {
+        wrap.scrollLeft = 0;
+        wrap.scrollTop = 0;
+      }
+    }
 
+    function renderQtyCell(part, prod, isMe, locked, stats, cellBgClass = '') {
+      const qty = stats.orderMap.get(`${part.id}_${prod.id}`) || 0;
+      const prodTotal = stats.productTotals.get(prod.id) || 0;
+      const isSoldOutForAdd = prod.max_qty && prodTotal >= prod.max_qty;
+      const isPerPersonMax = prod.max_per_person && qty >= prod.max_per_person;
+      const cellKey = `${part.id}_${prod.id}`;
+      const isBusy = state.busyCells.has(cellKey);
+
+      // 1) 본인 행/열(진행중)
+      if (isMe && !locked) {
+        if (qty === 0) {
+          return `
+            <td class="border-r p-2 text-center ${cellBgClass}">
+              <button
+                ${isBusy || isSoldOutForAdd ? 'disabled' : ''}
+                onclick="changeQty('${prod.id}', 1)"
+                class="w-8 h-8 rounded-lg border-2 ${isSoldOutForAdd ? 'border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed' : 'border-emerald-300 bg-white hover:border-emerald-500 hover:bg-emerald-50'} inline-flex items-center justify-center transition"
+                title="${isSoldOutForAdd ? '품절된 상품입니다' : '선택하기'}">
+                ${isSoldOutForAdd ? '<span class="text-[10px]">품절</span>' : ''}
+              </button>
+            </td>`;
+        }
+        return `
+          <td class="border-r p-1.5 text-center ${cellBgClass}">
+            <div class="inline-flex items-center gap-1 bg-emerald-600 text-white rounded-lg p-0.5 shadow-sm">
+              <button ${isBusy ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-emerald-700 font-bold text-sm flex items-center justify-center">-</button>
+              <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
+              <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-700'} font-bold text-sm flex items-center justify-center">+</button>
+            </div>
+          </td>`;
+      }
+
+      // 2) 공구주가 다른 참여자(또는 잠금 상태 본인) 수량 직접 수정
+      if (state.isHostVerified) {
+        if (qty === 0) {
+          return `
+            <td class="border-r p-2 text-center ${cellBgClass}">
+              <button
+                ${isBusy || isSoldOutForAdd ? 'disabled' : ''}
+                onclick="hostChangeQty('${part.id}', '${prod.id}', 1)"
+                class="w-8 h-8 rounded-lg border border-dashed ${isSoldOutForAdd ? 'border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed' : 'border-emerald-300 bg-emerald-50/40 text-emerald-500 hover:border-emerald-500 hover:bg-emerald-50'} inline-flex items-center justify-center text-xs font-bold transition"
+                title="공구주 권한으로 수량 추가">
+                ${isSoldOutForAdd ? '<span class="text-[10px]">품절</span>' : '+'}
+              </button>
+            </td>`;
+        }
+        return `
+          <td class="border-r p-1.5 text-center ${cellBgClass}">
+            <div class="inline-flex items-center gap-1 bg-slate-800 text-white rounded-lg p-0.5 shadow-sm">
+              <button ${isBusy ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-slate-700 font-bold text-sm flex items-center justify-center">-</button>
+              <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
+              <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'} font-bold text-sm flex items-center justify-center">+</button>
+            </div>
+          </td>`;
+      }
+
+      // 3) 일반 열람
+      return `
+        <td class="border-r p-2 text-center ${cellBgClass}">
+          ${qty > 0
+            ? `<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-slate-800 text-white text-xs font-bold">✓ ${qty}</span>`
+            : `<span class="text-slate-300 text-xs">-</span>`
+          }
+        </td>`;
+    }
     function renderRoom() {
       const prevWrap = document.querySelector('.table-wrap');
       const prevScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
@@ -1315,158 +1391,219 @@
               </div>
             </div>
           ` : `
+<div class="flex items-center justify-between px-3 py-2 bg-slate-50 border-b text-xs">
+              <span class="text-slate-500 font-medium">
+                ${state.tableTransposed ? '세로형 (물품별 보기)' : '가로형 (참여자별 보기)'}
+              </span>
+              <button type="button" onclick="toggleTableTranspose()"
+                class="px-2.5 py-1 rounded-lg border bg-white hover:bg-slate-100 text-slate-700 font-bold shadow-sm transition">
+                ⇄ 가로/세로 전환
+              </button>
+            </div>
+            ${state.tableTransposed && sortedParticipants.length === 0 ? `
+              <div class="px-4 py-3 bg-amber-50/70 border-b text-center text-xs text-slate-600">
+                아직 입장한 참여자가 없습니다. 위 <b>닉네임으로 입장하기</b> 버튼을 눌러 첫 주문을 시작해 보세요!
+              </div>
+            ` : ''}
             <div class="table-wrap">
-              <table class="w-full border-collapse text-sm">
-                <thead>
-                  <tr class="bg-slate-100 text-slate-700">
-                    <th class="sticky-corner bg-slate-100 border-b border-r px-3 py-3 text-left min-w-[125px] max-w-[160px] text-xs font-bold">
-                      공구 참여자<br/><span class="font-normal text-slate-400">닉네임</span>
-                    </th>
+              ${state.tableTransposed ? `
+                <!-- 세로형 표 (모바일 기본: 왼쪽=상품, 위쪽=참여자) -->
+                <table class="w-full border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-700">
+                      <th class="sticky-corner bg-slate-100 border-b border-r px-3 py-3 text-left min-w-[165px] max-w-[210px] text-xs font-bold">
+                        공구 물품<br/><span class="font-normal text-slate-400">상품 / 단가</span>
+                      </th>
+                      ${sortedParticipants.map(part => {
+                        const isMe = state.me && state.me.id === part.id;
+                        const partIsHost = isParticipantHost(part);
+                        const thBg = isMe ? 'bg-emerald-50 text-emerald-900' : (partIsHost ? 'bg-amber-50/90' : 'bg-slate-100');
+                        return `
+                          <th class="sticky-top ${thBg} border-b border-r px-2.5 py-3 text-center min-w-[92px] text-xs font-bold whitespace-nowrap">
+                            <div>${esc(part.nickname)}</div>
+                            ${partIsHost
+                              ? '<div class="mt-0.5 text-sm leading-none" title="공구주">👑</div>'
+                              : (isMe ? '<div class="mt-0.5"><span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold">나</span></div>' : '')
+                            }
+                          </th>
+                        `;
+                      }).join('')}
+                      <th class="sticky-top bg-slate-900 text-white border-b px-3 py-3 text-center min-w-[82px] text-xs font-bold whitespace-nowrap">
+                        총 합계<br/><span class="font-normal text-slate-300">(${sortedParticipants.length}명)</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
                     ${state.products.map(prod => {
                       const total = stats.productTotals.get(prod.id) || 0;
                       const max = prod.max_qty;
                       const remain = max ? Math.max(0, max - total) : null;
                       const soldOut = max && total >= max;
                       return `
-                        <th class="sticky-top bg-slate-100 border-b border-r p-2.5 text-center min-w-[130px] align-bottom">
-                          ${prod.image_url ? `
-                            <img src="${esc(prod.image_url)}" alt="${esc(prod.name)}"
-                                 onclick="openImgModalById('${prod.id}')"
-                                 class="w-16 h-16 object-cover rounded-lg mx-auto mb-1.5 border bg-white cursor-zoom-in hover:opacity-90" />
-                          ` : ''}
-                          <div class="font-bold text-slate-800 text-xs leading-snug break-keep">${esc(prod.name)}</div>
-                          <div class="text-xs font-semibold text-emerald-700 mt-0.5">${Number(prod.price_foreign).toLocaleString()}</div>
-                          ${max ? `
-                            <div class="mt-1">
-                              ${soldOut
-                                ? `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">품절 (${total}/${max})</span>`
-                                : `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">잔여 ${remain}/${max}</span>`
-                              }
+                        <tr class="bg-white border-b hover:bg-slate-50/70">
+                          <td class="sticky-left bg-white border-r p-2.5 align-middle min-w-[165px] max-w-[210px]">
+                            <div class="flex items-center gap-2">
+                              ${prod.image_url ? `
+                                <img src="${esc(prod.image_url)}" alt="${esc(prod.name)}"
+                                     onclick="openImgModalById('${prod.id}')"
+                                     class="w-11 h-11 shrink-0 object-cover rounded-lg border bg-white cursor-zoom-in hover:opacity-90" />
+                              ` : ''}
+                              <div class="min-w-0">
+                                <div class="font-bold text-slate-800 text-xs leading-snug break-keep">${esc(prod.name)}</div>
+                                <div class="text-[11px] font-semibold text-emerald-700 mt-0.5">${Number(prod.price_foreign).toLocaleString()}</div>
+                                <div class="flex flex-wrap gap-1 mt-1">
+                                  ${max ? (
+                                    soldOut
+                                      ? `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">품절 (${total}/${max})</span>`
+                                      : `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">잔여 ${remain}/${max}</span>`
+                                  ) : ''}
+                                  ${prod.max_per_person ? `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">최대 ${prod.max_per_person}개</span>` : ''}
+                                </div>
+                              </div>
                             </div>
-                          ` : ''}
-                          ${prod.max_per_person ? `<div class="mt-1"><span class="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">1인 최대 ${prod.max_per_person}개</span></div>` : ''}
-                        </th>
+                          </td>
+                          ${sortedParticipants.map(part => {
+                            const isMe = state.me && state.me.id === part.id;
+                            const partIsHost = isParticipantHost(part);
+                            const colBg = isMe ? 'bg-emerald-50/60' : (partIsHost ? 'bg-amber-50/30' : '');
+                            return renderQtyCell(part, prod, isMe, locked, stats, colBg);
+                          }).join('')}
+                          <td class="bg-slate-50 px-2.5 py-2 text-center text-xs font-bold text-slate-700 whitespace-nowrap">
+                            ${total}개${prod.max_qty ? ` / ${prod.max_qty}` : ''}
+                          </td>
+                        </tr>
                       `;
                     }).join('')}
-                    <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-center min-w-[72px] text-xs font-bold">환율</th>
-                    <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[100px] text-xs font-bold">물건값</th>
-                    <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[95px] text-xs font-bold">배송비<br/><span class="font-normal text-slate-400">1/N</span></th>
-                    <th class="sticky-top bg-slate-100 border-b px-3 py-3 text-right min-w-[110px] text-xs font-bold text-emerald-700">최종 입금액</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${sortedParticipants.length === 0 ? `
-                    <tr>
-                      <td colspan="${state.products.length + 5}" class="py-10 text-center text-slate-400 text-sm">
-                        아직 입장한 참여자가 없습니다. 위 <b>닉네임으로 입장하기</b> 버튼을 눌러 첫 주문을 시작해 보세요!
-                      </td>
+                    <tr class="bg-slate-50/90 border-b text-xs">
+                      <td class="sticky-left bg-slate-100 border-r px-3 py-2 font-bold text-slate-600">환율</td>
+                      ${sortedParticipants.map(() => `
+                        <td class="border-r px-2 py-2 text-center text-slate-500">${stats.rate}</td>
+                      `).join('')}
+                      <td class="bg-slate-100 px-2 py-2 text-center text-slate-400">-</td>
                     </tr>
-                  ` : sortedParticipants.map(part => {
-                    const isMe = state.me && state.me.id === part.id;
-                    const partIsHost = isParticipantHost(part);
-                    const rowBg = isMe ? 'bg-emerald-50/70' : (partIsHost ? 'bg-amber-50/40' : 'bg-white');
-                    const stickyBg = isMe ? 'bg-emerald-50' : (partIsHost ? 'bg-amber-50/80' : 'bg-white');
-                    const partQty = stats.partTotalQtys.get(part.id) || 0;
-                    const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
-                    const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
-                    const finalKrw = goodsKrw + shipKrw;
-
-                    return `
-                      <tr class="${rowBg} border-b hover:bg-slate-50/70">
-                        <td class="sticky-left ${stickyBg} border-r px-3 py-2.5 font-semibold text-xs sm:text-sm whitespace-nowrap">
-                          ${esc(part.nickname)}
-                          ${partIsHost
-                            ? '<span class="ml-1 text-sm align-middle" title="공구주">👑</span>'
-                            : (isMe ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold">나</span>' : '')
-                          }
+                    <tr class="bg-slate-50/90 border-b text-xs">
+                      <td class="sticky-left bg-slate-100 border-r px-3 py-2 font-bold text-slate-700">물건값</td>
+                      ${sortedParticipants.map(part => {
+                        const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
+                        return `<td class="border-r px-2 py-2 text-right font-medium whitespace-nowrap">${goodsKrw.toLocaleString()}원</td>`;
+                      }).join('')}
+                      <td class="bg-slate-100 px-2 py-2 text-right font-bold whitespace-nowrap">${grandGoodsKrw.toLocaleString()}원</td>
+                    </tr>
+                    <tr class="bg-slate-50/90 border-b text-xs">
+                      <td class="sticky-left bg-slate-100 border-r px-3 py-2 font-bold text-slate-600">배송비 <span class="font-normal text-slate-400">1/N</span></td>
+                      ${sortedParticipants.map(part => {
+                        const partQty = stats.partTotalQtys.get(part.id) || 0;
+                        const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
+                        return `<td class="border-r px-2 py-2 text-right text-slate-500 whitespace-nowrap">${shipKrw.toLocaleString()}원</td>`;
+                      }).join('')}
+                      <td class="bg-slate-100 px-2 py-2 text-right font-semibold text-slate-600 whitespace-nowrap">${grandShipKrw.toLocaleString()}원</td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="bg-slate-900 text-white font-bold text-xs">
+                      <td class="sticky-bottom-left bg-slate-900 border-r border-slate-700 px-3 py-3">최종 입금액</td>
+                      ${sortedParticipants.map(part => {
+                        const isMe = state.me && state.me.id === part.id;
+                        const partQty = stats.partTotalQtys.get(part.id) || 0;
+                        const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
+                        const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
+                        const finalKrw = goodsKrw + shipKrw;
+                        return `<td class="sticky-bottom ${isMe ? 'bg-emerald-900 text-emerald-200' : 'bg-slate-900'} border-r border-slate-700 px-2 py-3 text-right whitespace-nowrap">${finalKrw.toLocaleString()}원</td>`;
+                      }).join('')}
+                      <td class="sticky-bottom bg-slate-900 px-3 py-3 text-right text-amber-300 whitespace-nowrap">${(grandGoodsKrw + grandShipKrw).toLocaleString()}원</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              ` : `
+                <!-- 가로형 표 (PC 기본: 왼쪽=참여자, 위쪽=상품) -->
+                <table class="w-full border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-700">
+                      <th class="sticky-corner bg-slate-100 border-b border-r px-3 py-3 text-left min-w-[125px] max-w-[160px] text-xs font-bold">
+                        공구 참여자<br/><span class="font-normal text-slate-400">닉네임</span>
+                      </th>
+                      ${state.products.map(prod => {
+                        const total = stats.productTotals.get(prod.id) || 0;
+                        const max = prod.max_qty;
+                        const remain = max ? Math.max(0, max - total) : null;
+                        const soldOut = max && total >= max;
+                        return `
+                          <th class="sticky-top bg-slate-100 border-b border-r p-2.5 text-center min-w-[130px] align-bottom">
+                            ${prod.image_url ? `
+                              <img src="${esc(prod.image_url)}" alt="${esc(prod.name)}"
+                                   onclick="openImgModalById('${prod.id}')"
+                                   class="w-16 h-16 object-cover rounded-lg mx-auto mb-1.5 border bg-white cursor-zoom-in hover:opacity-90" />
+                            ` : ''}
+                            <div class="font-bold text-slate-800 text-xs leading-snug break-keep">${esc(prod.name)}</div>
+                            <div class="text-xs font-semibold text-emerald-700 mt-0.5">${Number(prod.price_foreign).toLocaleString()}</div>
+                            ${max ? `
+                              <div class="mt-1">
+                                ${soldOut
+                                  ? `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">품절 (${total}/${max})</span>`
+                                  : `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">잔여 ${remain}/${max}</span>`
+                                }
+                              </div>
+                            ` : ''}
+                            ${prod.max_per_person ? `<div class="mt-1"><span class="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">1인 최대 ${prod.max_per_person}개</span></div>` : ''}
+                          </th>
+                        `;
+                      }).join('')}
+                      <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-center min-w-[72px] text-xs font-bold">환율</th>
+                      <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[100px] text-xs font-bold">물건값</th>
+                      <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[95px] text-xs font-bold">배송비<br/><span class="font-normal text-slate-400">1/N</span></th>
+                      <th class="sticky-top bg-slate-100 border-b px-3 py-3 text-right min-w-[110px] text-xs font-bold text-emerald-700">최종 입금액</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${sortedParticipants.length === 0 ? `
+                      <tr>
+                        <td colspan="${state.products.length + 5}" class="py-10 text-center text-slate-400 text-sm">
+                          아직 입장한 참여자가 없습니다. 위 <b>닉네임으로 입장하기</b> 버튼을 눌러 첫 주문을 시작해 보세요!
                         </td>
-                        ${state.products.map(prod => {
-                          const qty = stats.orderMap.get(`${part.id}_${prod.id}`) || 0;
-                          const prodTotal = stats.productTotals.get(prod.id) || 0;
-                          const isSoldOutForAdd = prod.max_qty && prodTotal >= prod.max_qty;
-                          const isPerPersonMax = prod.max_per_person && qty >= prod.max_per_person;
-                          const cellKey = `${part.id}_${prod.id}`;
-                          const isBusy = state.busyCells.has(cellKey);
-
-                          // 1) 본인 행(진행중)
-                          if (isMe && !locked) {
-                            if (qty === 0) {
-                              return `
-                                <td class="border-r p-2 text-center">
-                                  <button
-                                    ${isBusy || isSoldOutForAdd ? 'disabled' : ''}
-                                    onclick="changeQty('${prod.id}', 1)"
-                                    class="w-8 h-8 rounded-lg border-2 ${isSoldOutForAdd ? 'border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed' : 'border-emerald-300 bg-white hover:border-emerald-500 hover:bg-emerald-50'} inline-flex items-center justify-center transition"
-                                    title="${isSoldOutForAdd ? '품절된 상품입니다' : '선택하기'}">
-                                    ${isSoldOutForAdd ? '<span class="text-[10px]">품절</span>' : ''}
-                                  </button>
-                                </td>`;
-                            }
-                            return `
-                              <td class="border-r p-1.5 text-center">
-                                <div class="inline-flex items-center gap-1 bg-emerald-600 text-white rounded-lg p-0.5 shadow-sm">
-                                  <button ${isBusy ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-emerald-700 font-bold text-sm flex items-center justify-center">-</button>
-                                  <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
-                                  <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="changeQty('${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-700'} font-bold text-sm flex items-center justify-center">+</button>
-                                </div>
-                              </td>`;
-                          }
-
-                          // 2) 공구주가 다른 참여자(또는 잠금 상태 본인) 수량 직접 수정
-                          if (state.isHostVerified) {
-                            if (qty === 0) {
-                              return `
-                                <td class="border-r p-2 text-center">
-                                  <button
-                                    ${isBusy || isSoldOutForAdd ? 'disabled' : ''}
-                                    onclick="hostChangeQty('${part.id}', '${prod.id}', 1)"
-                                    class="w-8 h-8 rounded-lg border border-dashed ${isSoldOutForAdd ? 'border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed' : 'border-emerald-300 bg-emerald-50/40 text-emerald-500 hover:border-emerald-500 hover:bg-emerald-50'} inline-flex items-center justify-center text-xs font-bold transition"
-                                    title="공구주 권한으로 수량 추가">
-                                    ${isSoldOutForAdd ? '<span class="text-[10px]">품절</span>' : '+'}
-                                  </button>
-                                </td>`;
-                            }
-                            return `
-                              <td class="border-r p-1.5 text-center">
-                                <div class="inline-flex items-center gap-1 bg-slate-800 text-white rounded-lg p-0.5 shadow-sm">
-                                  <button ${isBusy ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty - 1})" class="w-6 h-6 rounded hover:bg-slate-700 font-bold text-sm flex items-center justify-center">-</button>
-                                  <span class="min-w-[20px] text-xs font-bold text-center">${qty}</span>
-                                  <button ${isBusy || isSoldOutForAdd || isPerPersonMax ? 'disabled' : ''} onclick="hostChangeQty('${part.id}', '${prod.id}', ${qty + 1})" class="w-6 h-6 rounded ${isSoldOutForAdd || isPerPersonMax ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'} font-bold text-sm flex items-center justify-center">+</button>
-                                </div>
-                              </td>`;
-                          }
-
-                          // 3) 일반 열람
-                          return `
-                            <td class="border-r p-2 text-center">
-                              ${qty > 0
-                                ? `<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-slate-800 text-white text-xs font-bold">✓ ${qty}</span>`
-                                : `<span class="text-slate-300 text-xs">-</span>`
-                              }
-                            </td>`;
-                        }).join('')}
-                        <td class="border-r px-3 py-2.5 text-center text-xs text-slate-500">${stats.rate}</td>
-                        <td class="border-r px-3 py-2.5 text-right text-xs sm:text-sm font-medium">${goodsKrw.toLocaleString()}원</td>
-                        <td class="border-r px-3 py-2.5 text-right text-xs text-slate-500">${shipKrw.toLocaleString()}원</td>
-                        <td class="px-3 py-2.5 text-right text-xs sm:text-sm font-bold text-emerald-700">${finalKrw.toLocaleString()}원</td>
                       </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-                <tfoot>
-                  <tr class="bg-slate-900 text-white font-bold text-xs">
-                    <td class="sticky-bottom-left bg-slate-900 border-r border-slate-700 px-3 py-3">총 합계 (${sortedParticipants.length}명)</td>
-                    ${state.products.map(prod => {
-                      const total = stats.productTotals.get(prod.id) || 0;
-                      return `<td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-2 py-3 text-center">${total}개${prod.max_qty ? ` / ${prod.max_qty}` : ''}</td>`;
+                    ` : sortedParticipants.map(part => {
+                      const isMe = state.me && state.me.id === part.id;
+                      const partIsHost = isParticipantHost(part);
+                      const rowBg = isMe ? 'bg-emerald-50/70' : (partIsHost ? 'bg-amber-50/40' : 'bg-white');
+                      const stickyBg = isMe ? 'bg-emerald-50' : (partIsHost ? 'bg-amber-50/80' : 'bg-white');
+                      const partQty = stats.partTotalQtys.get(part.id) || 0;
+                      const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
+                      const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
+                      const finalKrw = goodsKrw + shipKrw;
+
+                      return `
+                        <tr class="${rowBg} border-b hover:bg-slate-50/70">
+                          <td class="sticky-left ${stickyBg} border-r px-3 py-2.5 font-semibold text-xs sm:text-sm whitespace-nowrap">
+                            ${esc(part.nickname)}
+                            ${partIsHost
+                              ? '<span class="ml-1 text-sm align-middle" title="공구주">👑</span>'
+                              : (isMe ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold">나</span>' : '')
+                            }
+                          </td>
+                          ${state.products.map(prod => renderQtyCell(part, prod, isMe, locked, stats)).join('')}
+                          <td class="border-r px-3 py-2.5 text-center text-xs text-slate-500">${stats.rate}</td>
+                          <td class="border-r px-3 py-2.5 text-right text-xs sm:text-sm font-medium">${goodsKrw.toLocaleString()}원</td>
+                          <td class="border-r px-3 py-2.5 text-right text-xs text-slate-500">${shipKrw.toLocaleString()}원</td>
+                          <td class="px-3 py-2.5 text-right text-xs sm:text-sm font-bold text-emerald-700">${finalKrw.toLocaleString()}원</td>
+                        </tr>
+                      `;
                     }).join('')}
-                    <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-center">-</td>
-                    <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandGoodsKrw.toLocaleString()}원</td>
-                    <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandShipKrw.toLocaleString()}원</td>
-                    <td class="sticky-bottom bg-slate-900 px-3 py-3 text-right text-amber-300">${(grandGoodsKrw + grandShipKrw).toLocaleString()}원</td>
-                  </tr>
-                </tfoot>
-              </table>
+                  </tbody>
+                  <tfoot>
+                    <tr class="bg-slate-900 text-white font-bold text-xs">
+                      <td class="sticky-bottom-left bg-slate-900 border-r border-slate-700 px-3 py-3">총 합계 (${sortedParticipants.length}명)</td>
+                      ${state.products.map(prod => {
+                        const total = stats.productTotals.get(prod.id) || 0;
+                        return `<td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-2 py-3 text-center">${total}개${prod.max_qty ? ` / ${prod.max_qty}` : ''}</td>`;
+                      }).join('')}
+                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-center">-</td>
+                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandGoodsKrw.toLocaleString()}원</td>
+                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandShipKrw.toLocaleString()}원</td>
+                      <td class="sticky-bottom bg-slate-900 px-3 py-3 text-right text-amber-300">${(grandGoodsKrw + grandShipKrw).toLocaleString()}원</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              `}
             </div>
           `}
         </div>
