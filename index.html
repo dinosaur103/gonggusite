@@ -218,6 +218,7 @@
 
     // 전역 상태
     const state = {
+      showCustomsConfig: false,
       tableTransposed: window.innerWidth < 768,
       view: 'landing',
       authMode: 'login',
@@ -1279,6 +1280,124 @@ function toggleTableTranspose() {
           }
         </td>`;
     }
+    function getCustomsStorageKey() {
+      const roomKey = (state.room && state.room.id) || location.search || 'default';
+      return `gg_customs_limit_${roomKey}`;
+    }
+
+    function getCustomsLimit() {
+      const saved = localStorage.getItem(getCustomsStorageKey());
+      if (saved === null) return 200000;
+      const num = Number(saved);
+      return Number.isFinite(num) && num >= 0 ? num : 200000;
+    }
+
+    function setCustomsLimit(val) {
+      const num = Math.max(0, Math.floor(Number(val) || 0));
+      localStorage.setItem(getCustomsStorageKey(), String(num));
+      state.showCustomsConfig = false;
+      if (typeof render === 'function') render();
+      else if (typeof renderRoom === 'function') renderRoom();
+    }
+
+    function toggleCustomsConfig() {
+      state.showCustomsConfig = !state.showCustomsConfig;
+      if (typeof render === 'function') render();
+      else if (typeof renderRoom === 'function') renderRoom();
+    }
+
+    function applyCustomCustomsLimit() {
+      const input = document.getElementById('customsLimitInput');
+      if (!input) return;
+      const num = Number(input.value.replace(/[^0-9]/g, ''));
+      if (!num || num < 1000) {
+        if (typeof showToast === 'function') showToast('1,000원 이상의 금액을 입력해 주세요.', true);
+        return;
+      }
+      setCustomsLimit(num);
+    }
+
+    function renderCustomsBanner(grandGoodsKrw) {
+      const limit = getCustomsLimit();
+      const current = Number(grandGoodsKrw) || 0;
+
+      if (limit === 0) {
+        return `
+          <div class="mb-3 flex justify-end">
+            <button type="button" onclick="setCustomsLimit(200000)"
+              class="px-2.5 py-1 rounded-lg border bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-500">
+              관세컷 경고 켜기
+            </button>
+          </div>
+        `;
+      }
+
+      const ratio = current / limit;
+      const pct = Math.min(100, Math.round(ratio * 100));
+      const diff = limit - current;
+      const isOver = current > limit;
+      const isWarn = !isOver && ratio >= 0.85;
+
+      const boxClass = isOver
+        ? 'bg-rose-50 border-rose-300 text-rose-900'
+        : isWarn
+          ? 'bg-amber-50 border-amber-300 text-amber-900'
+          : 'bg-white border-slate-200 text-slate-800';
+
+      const barClass = isOver
+        ? 'bg-rose-600'
+        : isWarn
+          ? 'bg-amber-500'
+          : 'bg-emerald-500';
+
+      const statusText = isOver
+        ? `🚨 관세컷 초과 (+${Math.abs(diff).toLocaleString()}원) · 분할 주문 또는 수량 조정을 권장합니다`
+        : isWarn
+          ? `⚠️ 관세컷 임박 (여유 ${diff.toLocaleString()}원 · 고시환율 변동 주의)`
+          : `관세컷 여유 ${diff.toLocaleString()}원`;
+
+      return `
+        <div class="mb-3 rounded-2xl border p-3.5 shadow-sm transition ${boxClass}">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="text-xs sm:text-sm font-extrabold">
+              ${statusText}
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="font-bold">
+                ${current.toLocaleString()}원 / ${limit.toLocaleString()}원 (${Math.round(ratio * 100)}%)
+              </span>
+              <button type="button" onclick="toggleCustomsConfig()"
+                class="px-2 py-0.5 rounded-md border bg-white/80 hover:bg-white text-slate-600 font-semibold">
+                기준 변경
+              </button>
+            </div>
+          </div>
+
+          <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all ${barClass}" style="width: ${pct}%"></div>
+          </div>
+
+          <div class="mt-1.5 text-[10px] opacity-75">
+            물건값 합계 기준 (국제배송비 제외 · 통관 주 고시환율과 일본 현지 배송비에 따라 실제 면세 한도가 달라질 수 있습니다)
+          </div>
+
+          ${state.showCustomsConfig ? `
+            <div class="mt-3 pt-2.5 border-t border-black/10 flex flex-wrap items-center gap-1.5 text-xs">
+              <button type="button" onclick="setCustomsLimit(200000)" class="px-2.5 py-1 rounded-lg bg-white border hover:bg-slate-50 font-semibold text-slate-700">20만원 (일/일반 $150)</button>
+              <button type="button" onclick="setCustomsLimit(270000)" class="px-2.5 py-1 rounded-lg bg-white border hover:bg-slate-50 font-semibold text-slate-700">27만원 (미국 $200)</button>
+              <div class="inline-flex items-center gap-1">
+                <input id="customsLimitInput" type="text" inputmode="numeric" value="${limit}"
+                  oninput="this.value=this.value.replace(/[^0-9]/g,'')"
+                  placeholder="직접 입력(원)"
+                  class="w-24 border rounded-lg px-2 py-1 text-xs bg-white text-slate-800" />
+                <button type="button" onclick="applyCustomCustomsLimit()" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">적용</button>
+              </div>
+              <button type="button" onclick="setCustomsLimit(0)" class="ml-auto px-2.5 py-1 rounded-lg text-slate-500 hover:text-rose-600 font-semibold">경고 끄기</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
     function renderRoom() {
       const prevWrap = document.querySelector('.table-wrap');
       const prevScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
@@ -1379,7 +1498,7 @@ function toggleTableTranspose() {
             </div>
           </div>
         ` : ''}
-
+        ${state.products.length > 0 ? renderCustomsBanner(grandGoodsKrw) : ''}
         <!-- 체크리스트 표 -->
         <div class="bg-white rounded-2xl shadow-sm border overflow-hidden">
           ${state.products.length === 0 ? `
