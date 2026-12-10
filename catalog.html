@@ -16,16 +16,20 @@
   <!-- 토스트 -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900"></div>
 
-  <!-- 굿즈 등록 모달 -->
+  <!-- 굿즈 등록 / 수정 모달 -->
   <div id="addItemModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 my-6">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-bold">치이카와 도감에 굿즈 등록</h3>
-        <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+        <h3 id="modalTitle" class="text-base font-bold">치이카와 도감에 굿즈 등록</h3>
+        <button type="button" onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
       </div>
       <form id="addItemForm" class="space-y-3.5" autocomplete="off">
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">사진 * (필수 · 자동 용량 압축)</label>
+          <label id="ciImgLabel" class="block text-xs font-semibold text-slate-600 mb-1">사진 * (필수 · 자동 용량 압축)</label>
+          <div id="ciImgPreviewWrap" class="hidden mb-2 flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border">
+            <img id="ciImgPreview" src="" alt="현재 사진" class="w-12 h-12 rounded-md object-cover bg-white border" />
+            <span class="text-[11px] text-slate-500 leading-snug">현재 등록된 사진입니다.<br/>새 파일을 선택하면 교체됩니다.</span>
+          </div>
           <input id="ciImg" type="file" accept="image/*" required class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold" />
         </div>
 
@@ -82,11 +86,14 @@
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_iexyYfls1bv2-DrpfNz02A_MIjA0vT7';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+    const PAGE_SIZE = 100;
+
     const CHIIKAWA_CATEGORIES = [
       '마스코트',
       '누이',
       '아크릴',
       '피규어',
+      '캔뱃지',
       '의류/가방/파우치',
       '일본 지역한정 마스코트',
       '일본 지역한정 플레이트',
@@ -108,7 +115,10 @@
       statusFilter: 'all', // all | owned | shipping | wishlist
       characterFilter: '전체',
       categoryFilter: '전체',
+      page: 1,
+      detailId: new URLSearchParams(window.location.search).get('id'),
       loading: true,
+      editingItemId: null,
       selectedCategory: '마스코트',
       selectedChars: ['치이카와'],
     };
@@ -127,6 +137,16 @@
       el.classList.remove('hidden');
       clearTimeout(window._t);
       window._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '-';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}.${m}.${day}`;
     }
 
     async function compressImage(file, maxSide = 900, quality = 0.8) {
@@ -176,7 +196,6 @@
       }
     }
 
-    // '#' 기준으로 해시태그 분리
     function parseTags(raw) {
       if (!raw) return [];
       return raw
@@ -185,10 +204,60 @@
         .filter(Boolean);
     }
 
+    function getItemById(id) {
+      return state.items.find(i => String(i.id) === String(id)) || null;
+    }
+
+    // 브라우저 뒤로가기/앞으로가기 동기화
+    window.addEventListener('popstate', () => {
+      state.detailId = new URLSearchParams(window.location.search).get('id');
+      render();
+    });
+
+    function openDetail(itemId, event) {
+      // Ctrl/Cmd/Shift/가운데 클릭 시 새 탭 열기 허용
+      if (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
+          return;
+        }
+        event.preventDefault();
+      }
+      state.detailId = String(itemId);
+      const url = new URL(window.location.href);
+      url.searchParams.set('id', state.detailId);
+      window.history.pushState({ detailId: state.detailId }, '', url.toString());
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function closeDetail() {
+      state.detailId = null;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('id');
+      window.history.pushState({}, '', url.toString());
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function copyDetailLink(itemId) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('id', String(itemId));
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        showToast('굿즈 상세 페이지 링크를 복사했습니다!');
+      } catch (e) {
+        showToast('링크 복사에 실패했습니다.', true);
+      }
+    }
+
     function renderModalChips() {
       const catBox = document.getElementById('modalCategoryChips');
       if (catBox) {
-        catBox.innerHTML = CHIIKAWA_CATEGORIES.map(cat => {
+        const categories = CHIIKAWA_CATEGORIES.includes(state.selectedCategory)
+          ? CHIIKAWA_CATEGORIES
+          : [...CHIIKAWA_CATEGORIES, state.selectedCategory];
+
+        catBox.innerHTML = categories.map(cat => {
           const active = state.selectedCategory === cat;
           return `
             <button type="button" onclick="selectModalCategory('${esc(cat)}')"
@@ -241,16 +310,35 @@
       state.loading = true;
       render();
 
-      const { data: items, error } = await sb
-        .from('catalog_items')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const step = 1000;
+      let from = 0;
+      let items = [];
+      let error = null;
+
+      while (true) {
+        const { data, error: fetchError } = await sb
+          .from('catalog_items')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + step - 1);
+
+        if (fetchError) {
+          error = fetchError;
+          break;
+        }
+        if (!data || data.length === 0) break;
+
+        items = items.concat(data);
+        if (data.length < step) break;
+        from += step;
+      }
 
       if (error) {
         showToast('도감 데이터를 불러오지 못했습니다.', true);
         state.items = [];
       } else {
-        state.items = items || [];
+        state.items = items;
       }
 
       if (state.user) {
@@ -291,7 +379,14 @@
         showToast('굿즈 등록은 공룡공구에서 로그인한 뒤 이용할 수 있습니다.', true);
         return;
       }
+      state.editingItemId = null;
       document.getElementById('addItemForm').reset();
+      document.getElementById('modalTitle').textContent = '치이카와 도감에 굿즈 등록';
+      document.getElementById('ciSubmitBtn').textContent = '등록하기';
+      document.getElementById('ciImgLabel').textContent = '사진 * (필수 · 자동 용량 압축)';
+      document.getElementById('ciImg').required = true;
+      document.getElementById('ciImgPreviewWrap').classList.add('hidden');
+
       state.selectedCategory = '마스코트';
       state.selectedChars = ['치이카와'];
       renderModalChips();
@@ -301,7 +396,57 @@
       el.classList.add('flex');
     }
 
+    function openEditModal(itemId, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (!state.user) {
+        showToast('굿즈 수정은 공룡공구에서 로그인한 뒤 이용할 수 있습니다.', true);
+        return;
+      }
+      const item = getItemById(itemId);
+      if (!item) {
+        showToast('수정할 굿즈 정보를 찾지 못했습니다.', true);
+        return;
+      }
+
+      state.editingItemId = item.id;
+      document.getElementById('addItemForm').reset();
+      document.getElementById('modalTitle').textContent = '굿즈 정보 수정';
+      document.getElementById('ciSubmitBtn').textContent = '수정 저장';
+      document.getElementById('ciImgLabel').textContent = '사진 변경 (선택 · 비워두면 기존 사진 유지)';
+      document.getElementById('ciImg').required = false;
+
+      const previewWrap = document.getElementById('ciImgPreviewWrap');
+      const previewImg = document.getElementById('ciImgPreview');
+      if (item.image_url) {
+        previewImg.src = item.image_url;
+        previewWrap.classList.remove('hidden');
+      } else {
+        previewWrap.classList.add('hidden');
+      }
+
+      document.getElementById('ciName').value = item.name || '';
+      document.getElementById('ciPrice').value = item.price != null ? String(item.price) : '';
+      document.getElementById('ciStore').value = item.store_name || '';
+      document.getElementById('ciTags').value = item.hashtags || '';
+
+      state.selectedCategory = item.category || '기타';
+      const parsedChars = (item.character_name || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(c => CHIIKAWA_CHARS.includes(c));
+      state.selectedChars = parsedChars.length > 0 ? parsedChars : ['기타'];
+      renderModalChips();
+
+      const el = document.getElementById('addItemModal');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
     function closeAddModal() {
+      state.editingItemId = null;
       const el = document.getElementById('addItemModal');
       el.classList.add('hidden');
       el.classList.remove('flex');
@@ -309,8 +454,10 @@
 
     document.getElementById('addItemForm').onsubmit = async (e) => {
       e.preventDefault();
+      const isEdit = state.editingItemId !== null;
       const file = document.getElementById('ciImg').files[0];
-      if (!file) {
+
+      if (!isEdit && !file) {
         showToast('사진을 반드시 선택해 주세요.', true);
         return;
       }
@@ -321,17 +468,20 @@
 
       const btn = document.getElementById('ciSubmitBtn');
       btn.disabled = true;
-      btn.textContent = '압축 및 등록 중...';
+      btn.textContent = isEdit ? '수정 저장 중...' : '압축 및 등록 중...';
 
       try {
-        if (file.size > 15 * 1024 * 1024) throw new Error('원본 이미지는 15MB 이하만 업로드할 수 있습니다.');
-        const compressed = await compressImage(file);
-        const path = `catalog/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${compressed.ext}`;
-        const { error: upErr } = await sb.storage.from('product-images').upload(path, compressed.blob, {
-          contentType: compressed.mime,
-        });
-        if (upErr) throw upErr;
-        const imageUrl = sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+        let imageUrl = null;
+        if (file) {
+          if (file.size > 15 * 1024 * 1024) throw new Error('원본 이미지는 15MB 이하만 업로드할 수 있습니다.');
+          const compressed = await compressImage(file);
+          const path = `catalog/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${compressed.ext}`;
+          const { error: upErr } = await sb.storage.from('product-images').upload(path, compressed.blob, {
+            contentType: compressed.mime,
+          });
+          if (upErr) throw upErr;
+          imageUrl = sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+        }
 
         const name = document.getElementById('ciName').value.trim();
         const category = state.selectedCategory || '기타';
@@ -342,35 +492,322 @@
         const tagsArr = parseTags(document.getElementById('ciTags').value);
         const hashtags = tagsArr.length > 0 ? tagsArr.map(t => `#${t}`).join(' ') : null;
 
-        const { error } = await sb.rpc('api_add_catalog_item', {
-          p_token: state.user.token,
-          p_name: name,
-          p_category: category,
-          p_character_name: characterName,
-          p_price: price,
-          p_image_url: imageUrl,
-          p_hashtags: hashtags,
-          p_store_name: storeName,
-        });
-        if (error) throw error;
+        if (isEdit) {
+          const prevItem = getItemById(state.editingItemId);
+          const updatePayload = {
+            name,
+            category,
+            character_name: characterName,
+            price,
+            image_url: imageUrl || (prevItem ? prevItem.image_url : null),
+            hashtags,
+            store_name: storeName,
+          };
 
-        closeAddModal();
-        showToast('도감에 굿즈가 등록되었습니다!');
-        await loadData();
+          const { data: updatedRows, error } = await sb
+            .from('catalog_items')
+            .update(updatePayload)
+            .eq('id', state.editingItemId)
+            .select();
+
+          if (error) throw error;
+          if (!updatedRows || updatedRows.length === 0) {
+            throw new Error('수정 권한이 없습니다. Supabase의 UPDATE 권한/정책을 확인해 주세요.');
+          }
+
+          // 전체를 다시 불러오지 않고 메모리상 목록 즉시 갱신
+          const idx = state.items.findIndex(i => String(i.id) === String(state.editingItemId));
+          if (idx >= 0) {
+            state.items[idx] = { ...state.items[idx], ...updatedRows[0] };
+          }
+
+          closeAddModal();
+          showToast('굿즈 정보가 수정되었습니다!');
+          render();
+        } else {
+          const { error } = await sb.rpc('api_add_catalog_item', {
+            p_token: state.user.token,
+            p_name: name,
+            p_category: category,
+            p_character_name: characterName,
+            p_price: price,
+            p_image_url: imageUrl,
+            p_hashtags: hashtags,
+            p_store_name: storeName,
+          });
+          if (error) throw error;
+
+          closeAddModal();
+          showToast('도감에 굿즈가 등록되었습니다!');
+          await loadData();
+        }
       } catch (err) {
-        showToast(err.message || '등록에 실패했습니다.', true);
+        showToast(err.message || (isEdit ? '수정에 실패했습니다.' : '등록에 실패했습니다.'), true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '등록하기';
+        btn.textContent = isEdit ? '수정 저장' : '등록하기';
       }
     };
 
     function filterByTag(tag) {
+      state.detailId = null;
       state.search = `#${tag}`;
+      state.page = 1;
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('id')) {
+        url.searchParams.delete('id');
+        window.history.pushState({}, '', url.toString());
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setSearch(val) {
+      state.search = val;
+      state.page = 1;
       render();
     }
 
+    function setStatusFilter(val) {
+      state.statusFilter = val;
+      state.page = 1;
+      render();
+    }
+
+    function setCharacterFilter(val) {
+      state.characterFilter = val;
+      state.page = 1;
+      render();
+    }
+
+    function setCategoryFilter(val) {
+      state.categoryFilter = val;
+      state.page = 1;
+      render();
+    }
+
+    function goToPage(p) {
+      state.page = p;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function buildPageList(current, total) {
+      if (total <= 7) {
+        return Array.from({ length: total }, (_, i) => i + 1);
+      }
+      const pages = [1];
+      let start = Math.max(2, current - 2);
+      let end = Math.min(total - 1, current + 2);
+
+      if (current <= 3) end = 5;
+      if (current >= total - 2) start = total - 4;
+
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < total - 1) pages.push('...');
+      pages.push(total);
+      return pages;
+    }
+
+    function renderHeader() {
+      return `
+        <div class="flex items-center justify-between mb-5 pb-3 border-b border-slate-200/80">
+          <a href="./catalog.html" onclick="if(state.detailId){event.preventDefault();closeDetail();}" class="flex items-center gap-2 text-lg font-extrabold text-slate-900 hover:opacity-80">
+            <span>🦖</span>
+            <span>공룡공구</span>
+            <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">치이카와 도감</span>
+          </a>
+          <div class="flex items-center gap-2">
+            <a href="./index.html" class="px-3 py-1.5 rounded-lg border bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">공구방 홈</a>
+            <button onclick="openAddModal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ 굿즈 등록</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDetailView() {
+      if (state.loading) {
+        return `
+          ${renderHeader()}
+          <p class="text-center text-sm text-slate-400 py-16">굿즈 정보를 불러오는 중...</p>
+        `;
+      }
+
+      const item = getItemById(state.detailId);
+      if (!item) {
+        return `
+          ${renderHeader()}
+          <div class="bg-white rounded-2xl border p-12 text-center">
+            <p class="text-sm text-slate-500 mb-4">해당 굿즈 정보를 찾을 수 없습니다.</p>
+            <button onclick="closeDetail()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">← 도감 목록으로 돌아가기</button>
+          </div>
+        `;
+      }
+
+      const st = state.collection[item.id] || null;
+      const isOwned = st === 'owned';
+      const isShipping = st === 'shipping';
+      const isWish = st === 'wishlist';
+      const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+      const tagList = parseTags(item.hashtags);
+
+      // 같은 카테고리 또는 같은 캐릭터의 관련 굿즈 최대 4개 추천
+      const related = state.items
+        .filter(other => {
+          if (String(other.id) === String(item.id)) return false;
+          const otherChars = (other.character_name || '').split(',').map(s => s.trim());
+          const sameChar = charList.some(c => otherChars.includes(c));
+          return other.category === item.category && sameChar;
+        })
+        .slice(0, 4);
+
+      return `
+        ${renderHeader()}
+
+        <!-- 상단 네비게이션 -->
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <button onclick="closeDetail()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border hover:bg-slate-50 text-xs font-bold text-slate-700">
+            ← 목록으로 돌아가기
+          </button>
+          <div class="flex items-center gap-1.5">
+            <button onclick="copyDetailLink('${esc(item.id)}')" class="px-3 py-1.5 rounded-xl bg-white border hover:bg-slate-50 text-xs font-bold text-slate-600">
+              🔗 링크 복사
+            </button>
+            <button onclick="openEditModal('${esc(item.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+              ✏️ 정보 수정
+            </button>
+          </div>
+        </div>
+
+        <!-- 상세 카드 -->
+        <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+          <div class="grid grid-cols-1 md:grid-cols-2">
+            <!-- 왼쪽: 원본 이미지 -->
+            <div class="relative bg-slate-100/80 flex items-center justify-center p-4 sm:p-6 min-h-[280px] sm:min-h-[380px]">
+              ${item.image_url
+                ? `<a href="${esc(item.image_url)}" target="_blank" rel="noopener noreferrer" title="원본 이미지 크게 보기" class="block w-full">
+                    <img src="${esc(item.image_url)}" alt="${esc(item.name)}" class="w-full max-h-[440px] object-contain mx-auto rounded-xl bg-white shadow-sm" />
+                  </a>`
+                : `<span class="text-5xl opacity-30">🦖</span>`
+              }
+              ${isOwned ? `<span class="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold shadow">보유중</span>` : ''}
+              ${isShipping ? `<span class="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-sky-500 text-white text-xs font-bold shadow">배송중</span>` : ''}
+              ${isWish ? `<span class="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-amber-500 text-white text-xs font-bold shadow">위시</span>` : ''}
+            </div>
+
+            <!-- 오른쪽: 상세 정보 -->
+            <div class="p-5 sm:p-7 flex flex-col justify-between gap-6">
+              <div>
+                <div class="flex flex-wrap gap-1.5 mb-2.5">
+                  <button type="button" onclick="state.detailId=null;setCategoryFilter('${esc(item.category)}');window.history.pushState({},'',window.location.pathname);"
+                    class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                    ${esc(item.category || '기타')}
+                  </button>
+                  ${charList.map(ch => `
+                    <button type="button" onclick="state.detailId=null;setCharacterFilter('${esc(ch)}');window.history.pushState({},'',window.location.pathname);"
+                      class="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold">
+                      ${esc(ch)}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug break-keep">
+                  ${esc(item.name)}
+                </h1>
+
+                <!-- 세부 정보 표 -->
+                <dl class="mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm">
+                  <div class="py-2.5 flex items-center justify-between gap-3">
+                    <dt class="text-xs font-semibold text-slate-400">가격</dt>
+                    <dd class="font-bold text-slate-800">${item.price != null ? Number(item.price).toLocaleString() : '정보 없음'}</dd>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-3">
+                    <dt class="text-xs font-semibold text-slate-400">판매처</dt>
+                    <dd class="font-semibold text-slate-700">${item.store_name ? esc(item.store_name) : '정보 없음'}</dd>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-3">
+                    <dt class="text-xs font-semibold text-slate-400">카테고리</dt>
+                    <dd class="font-semibold text-slate-700">${esc(item.category || '기타')}</dd>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-3">
+                    <dt class="text-xs font-semibold text-slate-400">캐릭터</dt>
+                    <dd class="font-semibold text-slate-700 text-right">${esc(item.character_name || '기타')}</dd>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-3">
+                    <dt class="text-xs font-semibold text-slate-400">등록일</dt>
+                    <dd class="text-xs font-medium text-slate-500">${formatDate(item.created_at)}</dd>
+                  </div>
+                </dl>
+
+                ${tagList.length > 0 ? `
+                  <div class="mt-4">
+                    <div class="text-[11px] font-semibold text-slate-400 mb-1.5">해시태그</div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${tagList.map(tag => `
+                        <button type="button" onclick="filterByTag('${esc(tag)}')"
+                          class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">
+                          #${esc(tag)}
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- 내 수집 상태 체크 -->
+              <div>
+                <div class="text-xs font-bold text-slate-500 mb-2">내 도감 체크</div>
+                <div class="grid grid-cols-3 gap-2">
+                  <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
+                    class="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${isOwned ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'}">
+                    ${isOwned ? '✓ 보유중' : '보유'}
+                  </button>
+                  <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
+                    class="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${isShipping ? 'bg-sky-500 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-sky-50 hover:text-sky-700'}">
+                    ${isShipping ? '✓ 배송중' : '배송중'}
+                  </button>
+                  <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
+                    class="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${isWish ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'}">
+                    ${isWish ? '★ 위시' : '위시'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${related.length > 0 ? `
+          <div class="mt-7">
+            <h2 class="text-sm font-extrabold text-slate-800 mb-3">관련 굿즈</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              ${related.map(rel => `
+                <a href="?id=${encodeURIComponent(rel.id)}" onclick="openDetail('${esc(rel.id)}', event)"
+                  class="bg-white rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+                  <div class="aspect-square bg-slate-100 overflow-hidden">
+                    ${rel.image_url
+                      ? `<img src="${esc(rel.image_url)}" alt="${esc(rel.name)}" loading="lazy" class="w-full h-full object-cover" />`
+                      : `<div class="w-full h-full flex items-center justify-center text-2xl opacity-30">🦖</div>`
+                    }
+                  </div>
+                  <div class="p-2.5">
+                    <div class="text-xs font-bold text-slate-800 line-clamp-2 leading-snug">${esc(rel.name)}</div>
+                    ${rel.price != null ? `<div class="text-[11px] text-slate-500 mt-1">${Number(rel.price).toLocaleString()}</div>` : ''}
+                  </div>
+                </a>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
     function render() {
+      if (state.detailId) {
+        document.getElementById('app').innerHTML = renderDetailView();
+        return;
+      }
+
       const prevInput = document.getElementById('catalogSearchInput');
       const wasSearchFocused = prevInput && document.activeElement === prevInput;
       const selStart = wasSearchFocused ? prevInput.selectionStart : null;
@@ -404,19 +841,16 @@
         return true;
       });
 
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      const startIdx = (state.page - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+      const pageButtons = buildPageList(state.page, totalPages);
+
       document.getElementById('app').innerHTML = `
-        <!-- 상단 바 -->
-        <div class="flex items-center justify-between mb-5 pb-3 border-b border-slate-200/80">
-          <a href="./index.html" class="flex items-center gap-2 text-lg font-extrabold text-slate-900 hover:opacity-80">
-            <span>🦖</span>
-            <span>공룡공구</span>
-            <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">치이카와 도감</span>
-          </a>
-          <div class="flex items-center gap-2">
-            <a href="./index.html" class="px-3 py-1.5 rounded-lg border bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">공구방 홈</a>
-            <button onclick="openAddModal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ 굿즈 등록</button>
-          </div>
-        </div>
+        ${renderHeader()}
 
         <!-- 내 수집 현황 요약 -->
         <div class="bg-white rounded-2xl shadow-sm border p-4 sm:p-5 mb-4">
@@ -431,7 +865,7 @@
             </div>
             <div class="text-right">
               <div class="text-lg font-extrabold text-emerald-600">${percent}%</div>
-              <div class="text-[11px] text-slate-500">보유 ${ownedCount} / 전체 ${total} · 배송중 ${shippingCount} · 위시 ${wishCount}</div>
+              <div class="text-[11px] text-slate-500">보유 ${ownedCount} / 전체 ${total.toLocaleString()} · 배송중 ${shippingCount} · 위시 ${wishCount}</div>
             </div>
           </div>
           <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -440,30 +874,30 @@
         </div>
 
         <!-- 검색 & 필터 -->
-        <div class="bg-white rounded-2xl shadow-sm border p-4 mb-5 space-y-3">
+        <div class="bg-white rounded-2xl shadow-sm border p-4 mb-4 space-y-3">
           <div class="relative">
             <input
               id="catalogSearchInput"
               type="text"
               value="${esc(state.search)}"
-              oninput="state.search=this.value; render();"
+              oninput="setSearch(this.value)"
               placeholder="굿즈 이름, #해시태그, 판매처 검색..."
               class="w-full border rounded-xl px-3.5 py-2 pr-14 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             ${state.search ? `
-              <button onclick="state.search=''; render();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700">초기화</button>
+              <button onclick="setSearch('')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700">초기화</button>
             ` : ''}
           </div>
 
           <!-- 보유 상태 필터 -->
           <div class="flex flex-wrap gap-1.5">
             ${[
-              ['all', `전체 (${total})`],
+              ['all', `전체 (${total.toLocaleString()})`],
               ['owned', `보유 (${ownedCount})`],
               ['shipping', `배송중 (${shippingCount})`],
               ['wishlist', `위시 (${wishCount})`],
             ].map(([val, label]) => `
-              <button onclick="state.statusFilter='${val}'; render();"
+              <button onclick="setStatusFilter('${val}')"
                 class="px-3 py-1 rounded-full text-xs font-bold transition ${state.statusFilter === val ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
                 ${label}
               </button>
@@ -473,7 +907,7 @@
           <!-- 치이카와 캐릭터 필터 -->
           <div class="flex flex-wrap gap-1.5 pt-2 border-t">
             ${filterChars.map(ch => `
-              <button onclick="state.characterFilter='${ch}'; render();"
+              <button onclick="setCharacterFilter('${ch}')"
                 class="px-2.5 py-1 rounded-full text-xs font-bold transition ${state.characterFilter === ch ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
                 ${ch}
               </button>
@@ -483,13 +917,21 @@
           <!-- 카테고리 필터 -->
           <div class="flex flex-wrap gap-1.5 pt-2 border-t">
             ${filterCats.map(cat => `
-              <button onclick="state.categoryFilter='${esc(cat)}'; render();"
+              <button onclick="setCategoryFilter('${esc(cat)}')"
                 class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${state.categoryFilter === cat ? 'bg-slate-800 text-white' : 'bg-slate-50 border text-slate-600 hover:bg-slate-100'}">
                 ${esc(cat)}
               </button>
             `).join('')}
           </div>
         </div>
+
+        <!-- 결과 개수 / 페이지 안내 -->
+        ${!state.loading && filtered.length > 0 ? `
+          <div class="flex items-center justify-between text-xs text-slate-500 px-1 mb-2.5">
+            <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}~${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
+            <span>${state.page} / ${totalPages} 페이지</span>
+          </div>
+        ` : ''}
 
         <!-- 도감 카드 그리드 -->
         ${state.loading ? `
@@ -501,7 +943,7 @@
           </div>
         ` : `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            ${filtered.map(item => {
+            ${pageItems.map(item => {
               const st = state.collection[item.id] || null;
               const isOwned = st === 'owned';
               const isShipping = st === 'shipping';
@@ -513,13 +955,19 @@
               return `
                 <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
                   <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
-                    ${item.image_url
-                      ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" class="w-full h-full object-cover ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
-                      : `<span class="text-3xl opacity-30">🦖</span>`
-                    }
-                    ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow">보유중</span>` : ''}
-                    ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow">배송중</span>` : ''}
-                    ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow">위시</span>` : ''}
+                    <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)" class="block w-full h-full">
+                      ${item.image_url
+                        ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200 ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
+                        : `<div class="w-full h-full flex items-center justify-center"><span class="text-3xl opacity-30">🦖</span></div>`
+                      }
+                    </a>
+                    ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow pointer-events-none">보유중</span>` : ''}
+                    ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow pointer-events-none">배송중</span>` : ''}
+                    ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow pointer-events-none">위시</span>` : ''}
+                    <button type="button" onclick="openEditModal('${esc(item.id)}', event)"
+                      class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/90 hover:bg-slate-900 hover:text-white text-slate-700 text-[10px] font-bold shadow border border-slate-200/80 transition">
+                      수정
+                    </button>
                   </div>
                   <div class="p-3 flex-1 flex flex-col justify-between">
                     <div>
@@ -529,7 +977,10 @@
                           <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
                         `).join('')}
                       </div>
-                      <div class="text-xs sm:text-sm font-bold text-slate-800 leading-snug line-clamp-2">${esc(item.name)}</div>
+                      <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)"
+                        class="block text-xs sm:text-sm font-bold text-slate-800 hover:text-emerald-700 leading-snug line-clamp-2">
+                        ${esc(item.name)}
+                      </a>
                       ${(item.price || item.store_name) ? `
                         <div class="text-[11px] text-slate-500 mt-1">
                           ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
@@ -547,15 +998,15 @@
                       ` : ''}
                     </div>
                     <div class="grid grid-cols-3 gap-1 mt-3">
-                      <button onclick="toggleStatus('${item.id}', 'owned')"
+                      <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
                         class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
                         ${isOwned ? '✓ 보유' : '보유'}
                       </button>
-                      <button onclick="toggleStatus('${item.id}', 'shipping')"
+                      <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
                         class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
                         ${isShipping ? '배송중' : '배송'}
                       </button>
-                      <button onclick="toggleStatus('${item.id}', 'wishlist')"
+                      <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
                         class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
                         ${isWish ? '★ 위시' : '위시'}
                       </button>
@@ -565,6 +1016,27 @@
               `;
             }).join('')}
           </div>
+
+          <!-- 페이지 번호 이동 바 -->
+          ${totalPages > 1 ? `
+            <div class="flex flex-wrap items-center justify-center gap-1.5 mt-7 mb-4">
+              <button onclick="goToPage(${state.page - 1})" ${state.page === 1 ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                이전
+              </button>
+              ${pageButtons.map(p => p === '...'
+                ? `<span class="px-2 py-1 text-xs font-bold text-slate-400">...</span>`
+                : `<button onclick="goToPage(${p})"
+                    class="min-w-[34px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${p === state.page ? 'bg-slate-900 text-white shadow-sm' : 'border bg-white text-slate-700 hover:bg-slate-50'}">
+                    ${p}
+                  </button>`
+              ).join('')}
+              <button onclick="goToPage(${state.page + 1})" ${state.page === totalPages ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                다음
+              </button>
+            </div>
+          ` : ''}
         `}
       `;
 
