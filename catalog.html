@@ -14,8 +14,8 @@
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 4px;
-      padding: 6px 6px 0;
+      gap: 2px;
+      padding: 6px 4px 0;
       border-bottom: 2px solid #94a3b8;
       overflow-x: auto;
       overflow-y: hidden;
@@ -28,8 +28,8 @@
     .char-peek-btn {
       position: relative;
       flex: 0 0 auto;
-      width: 74px;
-      height: 86px;
+      width: 68px;
+      height: 84px;
       padding: 0;
       border: none;
       background: transparent;
@@ -41,14 +41,14 @@
     }
     @media (min-width: 640px) {
       .char-peek-btn {
-        width: 84px;
-        height: 96px;
+        width: 76px;
+        height: 94px;
       }
     }
 
     .char-peek-btn img {
-      width: 70px;
-      max-height: 88px;
+      width: 64px;
+      max-height: 86px;
       height: auto;
       object-fit: contain;
       display: block;
@@ -60,8 +60,8 @@
     }
     @media (min-width: 640px) {
       .char-peek-btn img {
-        width: 78px;
-        max-height: 94px;
+        width: 72px;
+        max-height: 92px;
       }
     }
 
@@ -192,7 +192,6 @@
       '랏코', '쿠리만쥬', '시사', '카니', '아노코', '기타'
     ];
 
-    // 빼꼼 필터 캐릭터 설정 (peekY 값이 클수록 평소 머리만 조금 보이고, 작을수록 더 많이 보임)
     const PEEK_CHARACTERS = [
       { name: '치이카와', file: 'chiikawa.png', peekY: '58%' },
       { name: '하치와레', file: 'hachiware.png', peekY: '55%' },
@@ -203,6 +202,7 @@
       { name: '시사', file: 'shisa.png', peekY: '57%' },
       { name: '카니', file: 'kani.png', peekY: '55%' },
       { name: '아노코', file: 'anoko.png', peekY: '57%' },
+      { name: '기타', file: 'etc.png', peekY: '54%' },
     ];
 
     const state = {
@@ -1010,7 +1010,7 @@
             `).join('')}
           </div>
 
-          <!-- 빼꼼 캐릭터 필터 -->
+          <!-- 빼꼼 캐릭터 필터 (10명 전원) -->
           <div class="pt-2 border-t">
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
@@ -1022,16 +1022,10 @@
                   </button>
                 ` : ''}
               </div>
-              <div class="flex items-center gap-1">
-                <button type="button" onclick="setCharacterFilter('전체')"
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${curChar === '전체' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
-                  전체
-                </button>
-                <button type="button" onclick="setCharacterFilter('기타')"
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${curChar === '기타' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
-                  기타
-                </button>
-              </div>
+              <button type="button" onclick="setCharacterFilter('전체')"
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${curChar === '전체' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
+                전체
+              </button>
             </div>
 
             <div class="char-peek-bar" id="charPeekBar">
@@ -1075,7 +1069,7 @@
         <!-- 결과 개수 / 페이지 안내 -->
         ${!state.loading && filtered.length > 0 ? `
           <div class="flex items-center justify-between text-xs text-slate-500 px-1 mb-2.5">
-            <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}~${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
+            <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}-${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
             <span>${state.page} / ${totalPages} 페이지</span>
           </div>
         ` : ''}
