@@ -8,6 +8,91 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif; }
+
+    /* 빼꼼 캐릭터 필터 바 */
+    .char-peek-bar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 6px 6px 0;
+      border-bottom: 2px solid #94a3b8;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+    }
+    .char-peek-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .char-peek-btn {
+      position: relative;
+      flex: 0 0 auto;
+      width: 74px;
+      height: 86px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @media (min-width: 640px) {
+      .char-peek-btn {
+        width: 84px;
+        height: 96px;
+      }
+    }
+
+    .char-peek-btn img {
+      width: 70px;
+      max-height: 88px;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+      transform: translateY(var(--peek-y, 58%));
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s;
+      filter: brightness(0.96);
+    }
+    @media (min-width: 640px) {
+      .char-peek-btn img {
+        width: 78px;
+        max-height: 94px;
+      }
+    }
+
+    @media (hover: hover) {
+      .char-peek-btn:not(.active):hover img {
+        transform: translateY(calc(var(--peek-y, 58%) - 12%));
+        filter: brightness(1);
+      }
+    }
+
+    .char-peek-btn.active img {
+      transform: translateY(4%);
+      filter: brightness(1) drop-shadow(0 3px 6px rgba(15, 23, 42, 0.14));
+    }
+
+    @keyframes peekPopUp {
+      0% { transform: translateY(var(--peek-y, 58%)); }
+      65% { transform: translateY(-4%); }
+      100% { transform: translateY(4%); }
+    }
+    @keyframes peekDuckDown {
+      0% { transform: translateY(4%); }
+      100% { transform: translateY(var(--peek-y, 58%)); }
+    }
+
+    .char-peek-btn.just-selected img {
+      animation: peekPopUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .char-peek-btn.just-deselected img {
+      animation: peekDuckDown 0.24s ease-out forwards;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
@@ -107,13 +192,27 @@
       '랏코', '쿠리만주', '시사', '카니', '아노코', '기타'
     ];
 
+    // 빼꼼 필터 캐릭터 설정 (peekY 값이 클수록 평소 머리만 조금 보이고, 작을수록 더 많이 보임)
+    const PEEK_CHARACTERS = [
+      { name: '치이카와', file: 'chiikawa.png', peekY: '58%' },
+      { name: '하치와레', file: 'hachiware.png', peekY: '55%' },
+      { name: '우사기', file: 'usagi.png', peekY: '63%' },
+      { name: '모몽가', file: 'momonga.png', peekY: '57%' },
+      { name: '랏코', file: 'rakko.png', peekY: '60%' },
+      { name: '쿠리만주', file: 'kurimanju.png', peekY: '60%' },
+      { name: '시사', file: 'shisa.png', peekY: '57%' },
+      { name: '카니', file: 'kani.png', peekY: '55%' },
+      { name: '아노코', file: 'anoko.png', peekY: '57%' },
+    ];
+
     const state = {
       user: null,
       items: [],
-      collection: {}, // { itemId: 'owned' | 'shipping' | 'wishlist' }
+      collection: {},
       search: '',
-      statusFilter: 'all', // all | owned | shipping | wishlist
+      statusFilter: 'all',
       characterFilter: '전체',
+      prevCharacterFilter: '전체',
       categoryFilter: '전체',
       page: 1,
       detailId: new URLSearchParams(window.location.search).get('id'),
@@ -208,14 +307,12 @@
       return state.items.find(i => String(i.id) === String(id)) || null;
     }
 
-    // 브라우저 뒤로가기/앞으로가기 동기화
     window.addEventListener('popstate', () => {
       state.detailId = new URLSearchParams(window.location.search).get('id');
       render();
     });
 
     function openDetail(itemId, event) {
-      // Ctrl/Cmd/Shift/가운데 클릭 시 새 탭 열기 허용
       if (event) {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
           return;
@@ -515,7 +612,6 @@
             throw new Error('수정 권한이 없습니다. Supabase의 UPDATE 권한/정책을 확인해 주세요.');
           }
 
-          // 전체를 다시 불러오지 않고 메모리상 목록 즉시 갱신
           const idx = state.items.findIndex(i => String(i.id) === String(state.editingItemId));
           if (idx >= 0) {
             state.items[idx] = { ...state.items[idx], ...updatedRows[0] };
@@ -576,6 +672,16 @@
 
     function setCharacterFilter(val) {
       state.characterFilter = val;
+      state.page = 1;
+      render();
+    }
+
+    function togglePeekCharacter(ch) {
+      if (state.characterFilter === ch) {
+        state.characterFilter = '전체';
+      } else {
+        state.characterFilter = ch;
+      }
       state.page = 1;
       render();
     }
@@ -652,7 +758,6 @@
       const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
       const tagList = parseTags(item.hashtags);
 
-      // 같은 카테고리 또는 같은 캐릭터의 관련 굿즈 최대 4개 추천
       const related = state.items
         .filter(other => {
           if (String(other.id) === String(item.id)) return false;
@@ -665,7 +770,6 @@
       return `
         ${renderHeader()}
 
-        <!-- 상단 네비게이션 -->
         <div class="flex items-center justify-between gap-2 mb-4">
           <button onclick="closeDetail()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border hover:bg-slate-50 text-xs font-bold text-slate-700">
             ← 목록으로 돌아가기
@@ -680,10 +784,8 @@
           </div>
         </div>
 
-        <!-- 상세 카드 -->
         <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
           <div class="grid grid-cols-1 md:grid-cols-2">
-            <!-- 왼쪽: 원본 이미지 -->
             <div class="relative bg-slate-100/80 flex items-center justify-center p-4 sm:p-6 min-h-[280px] sm:min-h-[380px]">
               ${item.image_url
                 ? `<a href="${esc(item.image_url)}" target="_blank" rel="noopener noreferrer" title="원본 이미지 크게 보기" class="block w-full">
@@ -696,7 +798,6 @@
               ${isWish ? `<span class="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-amber-500 text-white text-xs font-bold shadow">위시</span>` : ''}
             </div>
 
-            <!-- 오른쪽: 상세 정보 -->
             <div class="p-5 sm:p-7 flex flex-col justify-between gap-6">
               <div>
                 <div class="flex flex-wrap gap-1.5 mb-2.5">
@@ -716,7 +817,6 @@
                   ${esc(item.name)}
                 </h1>
 
-                <!-- 세부 정보 표 -->
                 <dl class="mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm">
                   <div class="py-2.5 flex items-center justify-between gap-3">
                     <dt class="text-xs font-semibold text-slate-400">가격</dt>
@@ -755,7 +855,6 @@
                 ` : ''}
               </div>
 
-              <!-- 내 수집 상태 체크 -->
               <div>
                 <div class="text-xs font-bold text-slate-500 mb-2">내 도감 체크</div>
                 <div class="grid grid-cols-3 gap-2">
@@ -804,6 +903,7 @@
 
     function render() {
       if (state.detailId) {
+        state.prevCharacterFilter = state.characterFilter;
         document.getElementById('app').innerHTML = renderDetailView();
         return;
       }
@@ -813,13 +913,19 @@
       const selStart = wasSearchFocused ? prevInput.selectionStart : null;
       const selEnd = wasSearchFocused ? prevInput.selectionEnd : null;
 
+      const prevPeekBar = document.getElementById('charPeekBar');
+      const prevPeekScroll = prevPeekBar ? prevPeekBar.scrollLeft : 0;
+
+      const prevChar = state.prevCharacterFilter;
+      const curChar = state.characterFilter;
+      state.prevCharacterFilter = curChar;
+
       const total = state.items.length;
       const ownedCount = state.items.filter(i => state.collection[i.id] === 'owned').length;
       const shippingCount = state.items.filter(i => state.collection[i.id] === 'shipping').length;
       const wishCount = state.items.filter(i => state.collection[i.id] === 'wishlist').length;
       const percent = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
-      const filterChars = ['전체', ...CHIIKAWA_CHARS];
       const filterCats = ['전체', ...CHIIKAWA_CATEGORIES];
 
       const filtered = state.items.filter(item => {
@@ -904,14 +1010,55 @@
             `).join('')}
           </div>
 
-          <!-- 치이카와 캐릭터 필터 -->
-          <div class="flex flex-wrap gap-1.5 pt-2 border-t">
-            ${filterChars.map(ch => `
-              <button onclick="setCharacterFilter('${ch}')"
-                class="px-2.5 py-1 rounded-full text-xs font-bold transition ${state.characterFilter === ch ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
-                ${ch}
-              </button>
-            `).join('')}
+          <!-- 빼꼼 캐릭터 필터 -->
+          <div class="pt-2 border-t">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-bold text-slate-500">캐릭터</span>
+                ${curChar !== '전체' ? `
+                  <button type="button" onclick="setCharacterFilter('전체')"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:bg-emerald-200">
+                    ${esc(curChar)} <span class="text-emerald-600">×</span>
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="setCharacterFilter('전체')"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${curChar === '전체' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
+                  전체
+                </button>
+                <button type="button" onclick="setCharacterFilter('기타')"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${curChar === '기타' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}">
+                  기타
+                </button>
+              </div>
+            </div>
+
+            <div class="char-peek-bar" id="charPeekBar">
+              ${PEEK_CHARACTERS.map(c => {
+                const isActive = curChar === c.name;
+                const justSelected = isActive && prevChar !== c.name;
+                const justDeselected = !isActive && prevChar === c.name;
+                const cls = [
+                  'char-peek-btn',
+                  isActive ? 'active' : '',
+                  justSelected ? 'just-selected' : '',
+                  justDeselected ? 'just-deselected' : '',
+                ].filter(Boolean).join(' ');
+
+                return `
+                  <button type="button"
+                    class="${cls}"
+                    title="${esc(c.name)}"
+                    aria-label="${esc(c.name)}"
+                    onclick="togglePeekCharacter('${esc(c.name)}')"
+                    style="--peek-y: ${c.peekY};">
+                    <img src="./chars/${esc(c.file)}" alt="${esc(c.name)}"
+                      onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'px-2 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-bold mb-1\\'>${esc(c.name)}</span>';" />
+                  </button>
+                `;
+              }).join('')}
+            </div>
           </div>
 
           <!-- 카테고리 필터 -->
@@ -1039,6 +1186,11 @@
           ` : ''}
         `}
       `;
+
+      const nextPeekBar = document.getElementById('charPeekBar');
+      if (nextPeekBar && prevPeekScroll > 0) {
+        nextPeekBar.scrollLeft = prevPeekScroll;
+      }
 
       if (wasSearchFocused) {
         const nextInput = document.getElementById('catalogSearchInput');
