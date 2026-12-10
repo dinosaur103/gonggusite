@@ -159,6 +159,7 @@
         </div>
 
         <div class="flex gap-2 pt-2">
+          <button id="ciDeleteBtn" type="button" onclick="deleteCatalogItem(state.editingItemId)" class="hidden px-3.5 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-sm font-semibold transition">삭제</button>
           <button type="button" onclick="closeAddModal()" class="flex-1 py-2 border rounded-lg text-sm font-medium text-slate-600">취소</button>
           <button id="ciSubmitBtn" type="submit" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">등록하기</button>
         </div>
@@ -221,6 +222,8 @@
       selectedCategory: '마스코트',
       selectedChars: ['치이카와'],
     };
+
+    let searchTimer = null;
 
     function esc(str) {
       return String(str ?? '')
@@ -471,6 +474,64 @@
       }
     }
 
+    async function deleteCatalogItem(itemId, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (!state.user) {
+        showToast('굿즈 삭제는 공룡공구에서 로그인한 뒤 이용할 수 있습니다.', true);
+        return;
+      }
+      const item = getItemById(itemId);
+      if (!item) {
+        showToast('삭제할 굿즈 정보를 찾지 못했습니다.', true);
+        return;
+      }
+
+      const confirmed = window.confirm(`"${item.name}"\n\n이 굿즈를 도감에서 정말 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`);
+      if (!confirmed) return;
+
+      const delBtn = document.getElementById('ciDeleteBtn');
+      if (delBtn) delBtn.disabled = true;
+
+      try {
+        const { data: deletedRows, error } = await sb
+          .from('catalog_items')
+          .delete()
+          .eq('id', item.id)
+          .select();
+
+        if (error) throw error;
+        if (!deletedRows || deletedRows.length === 0) {
+          throw new Error('삭제 권한이 없습니다. Supabase의 DELETE 정책을 먼저 허용해 주세요.');
+        }
+
+        state.items = state.items.filter(i => String(i.id) !== String(item.id));
+        delete state.collection[item.id];
+        if (!state.user) {
+          localStorage.setItem('gg_local_collection', JSON.stringify(state.collection));
+        }
+
+        if (state.editingItemId !== null && String(state.editingItemId) === String(item.id)) {
+          closeAddModal();
+        }
+        if (state.detailId && String(state.detailId) === String(item.id)) {
+          state.detailId = null;
+          const url = new URL(window.location.href);
+          url.searchParams.delete('id');
+          window.history.pushState({}, '', url.toString());
+        }
+
+        showToast('굿즈가 도감에서 삭제되었습니다.');
+        render();
+      } catch (err) {
+        showToast(err.message || '굿즈 삭제에 실패했습니다.', true);
+      } finally {
+        if (delBtn) delBtn.disabled = false;
+      }
+    }
+
     function openAddModal() {
       if (!state.user) {
         showToast('굿즈 등록은 공룡공구에서 로그인한 뒤 이용할 수 있습니다.', true);
@@ -480,6 +541,7 @@
       document.getElementById('addItemForm').reset();
       document.getElementById('modalTitle').textContent = '치이카와 도감에 굿즈 등록';
       document.getElementById('ciSubmitBtn').textContent = '등록하기';
+      document.getElementById('ciDeleteBtn').classList.add('hidden');
       document.getElementById('ciImgLabel').textContent = '사진 * (필수 · 자동 용량 압축)';
       document.getElementById('ciImg').required = true;
       document.getElementById('ciImgPreviewWrap').classList.add('hidden');
@@ -512,6 +574,7 @@
       document.getElementById('addItemForm').reset();
       document.getElementById('modalTitle').textContent = '굿즈 정보 수정';
       document.getElementById('ciSubmitBtn').textContent = '수정 저장';
+      document.getElementById('ciDeleteBtn').classList.remove('hidden');
       document.getElementById('ciImgLabel').textContent = '사진 변경 (선택 · 비워두면 기존 사진 유지)';
       document.getElementById('ciImg').required = false;
 
@@ -658,10 +721,27 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function setSearch(val) {
+    function onSearchInput(val) {
       state.search = val;
       state.page = 1;
-      render();
+      const clearBtn = document.getElementById('searchClearBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !val);
+
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        renderResults();
+      }, 120);
+    }
+
+    function clearSearch() {
+      clearTimeout(searchTimer);
+      state.search = '';
+      state.page = 1;
+      const input = document.getElementById('catalogSearchInput');
+      if (input) input.value = '';
+      const clearBtn = document.getElementById('searchClearBtn');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      renderResults();
     }
 
     function setStatusFilter(val) {
@@ -694,7 +774,7 @@
 
     function goToPage(p) {
       state.page = p;
-      render();
+      renderResults();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -714,6 +794,160 @@
       if (end < total - 1) pages.push('...');
       pages.push(total);
       return pages;
+    }
+
+    function getFilteredItems() {
+      return state.items.filter(item => {
+        const st = state.collection[item.id] || null;
+        if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
+
+        if (state.characterFilter !== '전체') {
+          const itemChars = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+          if (!itemChars.includes(state.characterFilter)) return false;
+        }
+
+        if (state.categoryFilter !== '전체' && item.category !== state.categoryFilter) return false;
+
+        if (state.search) {
+          const q = state.search.toLowerCase();
+          const text = `${item.name} ${item.category} ${item.character_name} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
+          if (!text.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderResultsHtml() {
+      if (state.loading) {
+        return `<p class="text-center text-sm text-slate-400 py-12">도감을 불러오는 중...</p>`;
+      }
+
+      const filtered = getFilteredItems();
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      const startIdx = (state.page - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+      const pageButtons = buildPageList(state.page, totalPages);
+
+      if (filtered.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl border p-12 text-center">
+            <p class="text-sm text-slate-500 mb-3">조건에 맞는 치이카와 굿즈가 없습니다.</p>
+            <button onclick="openAddModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ 굿즈 등록하기</button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex items-center justify-between text-xs text-slate-500 px-1 mb-2.5">
+          <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}-${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
+          <span>${state.page} / ${totalPages} 페이지</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          ${pageItems.map(item => {
+            const st = state.collection[item.id] || null;
+            const isOwned = st === 'owned';
+            const isShipping = st === 'shipping';
+            const isWish = st === 'wishlist';
+            const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
+            const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+            const tagList = parseTags(item.hashtags);
+
+            return `
+              <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
+                <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
+                  <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)" class="block w-full h-full">
+                    ${item.image_url
+                      ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200 ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
+                      : `<div class="w-full h-full flex items-center justify-center"><span class="text-3xl opacity-30">🦖</span></div>`
+                    }
+                  </a>
+                  ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow pointer-events-none">보유중</span>` : ''}
+                  ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow pointer-events-none">배송중</span>` : ''}
+                  ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow pointer-events-none">위시</span>` : ''}
+                  <button type="button" onclick="openEditModal('${esc(item.id)}', event)"
+                    class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/90 hover:bg-slate-900 hover:text-white text-slate-700 text-[10px] font-bold shadow border border-slate-200/80 transition">
+                    수정
+                  </button>
+                </div>
+                <div class="p-3 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div class="flex flex-wrap gap-1 mb-1">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
+                      ${charList.map(ch => `
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
+                      `).join('')}
+                    </div>
+                    <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)"
+                      class="block text-xs sm:text-sm font-bold text-slate-800 hover:text-emerald-700 leading-snug line-clamp-2">
+                      ${esc(item.name)}
+                    </a>
+                    ${(item.price || item.store_name) ? `
+                      <div class="text-[11px] text-slate-500 mt-1">
+                        ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
+                      </div>
+                    ` : ''}
+                    ${tagList.length > 0 ? `
+                      <div class="flex flex-wrap gap-1 mt-1.5">
+                        ${tagList.map(tag => `
+                          <button type="button" onclick="filterByTag('${esc(tag)}')"
+                            class="text-[10px] font-semibold text-indigo-600 hover:underline">
+                            #${esc(tag)}
+                          </button>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                  <div class="grid grid-cols-3 gap-1 mt-3">
+                    <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
+                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
+                      ${isOwned ? '✓ 보유' : '보유'}
+                    </button>
+                    <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
+                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
+                      ${isShipping ? '배송중' : '배송'}
+                    </button>
+                    <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
+                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
+                      ${isWish ? '★ 위시' : '위시'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        ${totalPages > 1 ? `
+          <div class="flex flex-wrap items-center justify-center gap-1.5 mt-7 mb-4">
+            <button onclick="goToPage(${state.page - 1})" ${state.page === 1 ? 'disabled' : ''}
+              class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+              이전
+            </button>
+            ${pageButtons.map(p => p === '...'
+              ? `<span class="px-2 py-1 text-xs font-bold text-slate-400">...</span>`
+              : `<button onclick="goToPage(${p})"
+                  class="min-w-[34px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${p === state.page ? 'bg-slate-900 text-white shadow-sm' : 'border bg-white text-slate-700 hover:bg-slate-50'}">
+                  ${p}
+                </button>`
+            ).join('')}
+            <button onclick="goToPage(${state.page + 1})" ${state.page === totalPages ? 'disabled' : ''}
+              class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+              다음
+            </button>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderResults() {
+      const box = document.getElementById('catalogResults');
+      if (box) {
+        box.innerHTML = renderResultsHtml();
+      }
     }
 
     function renderHeader() {
@@ -770,7 +1004,7 @@
       return `
         ${renderHeader()}
 
-        <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <button onclick="closeDetail()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border hover:bg-slate-50 text-xs font-bold text-slate-700">
             ← 목록으로 돌아가기
           </button>
@@ -780,6 +1014,9 @@
             </button>
             <button onclick="openEditModal('${esc(item.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
               ✏️ 정보 수정
+            </button>
+            <button onclick="deleteCatalogItem('${esc(item.id)}', event)" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition">
+              🗑️ 삭제
             </button>
           </div>
         </div>
@@ -908,11 +1145,6 @@
         return;
       }
 
-      const prevInput = document.getElementById('catalogSearchInput');
-      const wasSearchFocused = prevInput && document.activeElement === prevInput;
-      const selStart = wasSearchFocused ? prevInput.selectionStart : null;
-      const selEnd = wasSearchFocused ? prevInput.selectionEnd : null;
-
       const prevPeekBar = document.getElementById('charPeekBar');
       const prevPeekScroll = prevPeekBar ? prevPeekBar.scrollLeft : 0;
 
@@ -927,33 +1159,6 @@
       const percent = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
       const filterCats = ['전체', ...CHIIKAWA_CATEGORIES];
-
-      const filtered = state.items.filter(item => {
-        const st = state.collection[item.id] || null;
-        if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
-
-        if (state.characterFilter !== '전체') {
-          const itemChars = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
-          if (!itemChars.includes(state.characterFilter)) return false;
-        }
-
-        if (state.categoryFilter !== '전체' && item.category !== state.categoryFilter) return false;
-
-        if (state.search) {
-          const q = state.search.toLowerCase();
-          const text = `${item.name} ${item.category} ${item.character_name} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
-          if (!text.includes(q)) return false;
-        }
-        return true;
-      });
-
-      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-      if (state.page > totalPages) state.page = totalPages;
-      if (state.page < 1) state.page = 1;
-
-      const startIdx = (state.page - 1) * PAGE_SIZE;
-      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
-      const pageButtons = buildPageList(state.page, totalPages);
 
       document.getElementById('app').innerHTML = `
         ${renderHeader()}
@@ -985,14 +1190,20 @@
             <input
               id="catalogSearchInput"
               type="text"
+              enterkeyhint="search"
               value="${esc(state.search)}"
-              oninput="setSearch(this.value)"
+              oninput="onSearchInput(this.value)"
+              onkeydown="if(event.key==='Enter'){this.blur();}"
               placeholder="굿즈 이름, #해시태그, 판매처 검색..."
               class="w-full border rounded-xl px-3.5 py-2 pr-14 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
-            ${state.search ? `
-              <button onclick="setSearch('')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700">초기화</button>
-            ` : ''}
+            <button
+              id="searchClearBtn"
+              type="button"
+              onclick="clearSearch()"
+              class="${state.search ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700">
+              초기화
+            </button>
           </div>
 
           <!-- 보유 상태 필터 -->
@@ -1066,134 +1277,15 @@
           </div>
         </div>
 
-        <!-- 결과 개수 / 페이지 안내 -->
-        ${!state.loading && filtered.length > 0 ? `
-          <div class="flex items-center justify-between text-xs text-slate-500 px-1 mb-2.5">
-            <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}-${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
-            <span>${state.page} / ${totalPages} 페이지</span>
-          </div>
-        ` : ''}
-
-        <!-- 도감 카드 그리드 -->
-        ${state.loading ? `
-          <p class="text-center text-sm text-slate-400 py-12">도감을 불러오는 중...</p>
-        ` : filtered.length === 0 ? `
-          <div class="bg-white rounded-2xl border p-12 text-center">
-            <p class="text-sm text-slate-500 mb-3">조건에 맞는 치이카와 굿즈가 없습니다.</p>
-            <button onclick="openAddModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ 굿즈 등록하기</button>
-          </div>
-        ` : `
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            ${pageItems.map(item => {
-              const st = state.collection[item.id] || null;
-              const isOwned = st === 'owned';
-              const isShipping = st === 'shipping';
-              const isWish = st === 'wishlist';
-              const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
-              const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
-              const tagList = parseTags(item.hashtags);
-
-              return `
-                <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
-                  <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
-                    <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)" class="block w-full h-full">
-                      ${item.image_url
-                        ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200 ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
-                        : `<div class="w-full h-full flex items-center justify-center"><span class="text-3xl opacity-30">🦖</span></div>`
-                      }
-                    </a>
-                    ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow pointer-events-none">보유중</span>` : ''}
-                    ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow pointer-events-none">배송중</span>` : ''}
-                    ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow pointer-events-none">위시</span>` : ''}
-                    <button type="button" onclick="openEditModal('${esc(item.id)}', event)"
-                      class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/90 hover:bg-slate-900 hover:text-white text-slate-700 text-[10px] font-bold shadow border border-slate-200/80 transition">
-                      수정
-                    </button>
-                  </div>
-                  <div class="p-3 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div class="flex flex-wrap gap-1 mb-1">
-                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
-                        ${charList.map(ch => `
-                          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
-                        `).join('')}
-                      </div>
-                      <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)"
-                        class="block text-xs sm:text-sm font-bold text-slate-800 hover:text-emerald-700 leading-snug line-clamp-2">
-                        ${esc(item.name)}
-                      </a>
-                      ${(item.price || item.store_name) ? `
-                        <div class="text-[11px] text-slate-500 mt-1">
-                          ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
-                        </div>
-                      ` : ''}
-                      ${tagList.length > 0 ? `
-                        <div class="flex flex-wrap gap-1 mt-1.5">
-                          ${tagList.map(tag => `
-                            <button type="button" onclick="filterByTag('${esc(tag)}')"
-                              class="text-[10px] font-semibold text-indigo-600 hover:underline">
-                              #${esc(tag)}
-                            </button>
-                          `).join('')}
-                        </div>
-                      ` : ''}
-                    </div>
-                    <div class="grid grid-cols-3 gap-1 mt-3">
-                      <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
-                        class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
-                        ${isOwned ? '✓ 보유' : '보유'}
-                      </button>
-                      <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
-                        class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
-                        ${isShipping ? '배송중' : '배송'}
-                      </button>
-                      <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
-                        class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
-                        ${isWish ? '★ 위시' : '위시'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <!-- 페이지 번호 이동 바 -->
-          ${totalPages > 1 ? `
-            <div class="flex flex-wrap items-center justify-center gap-1.5 mt-7 mb-4">
-              <button onclick="goToPage(${state.page - 1})" ${state.page === 1 ? 'disabled' : ''}
-                class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                이전
-              </button>
-              ${pageButtons.map(p => p === '...'
-                ? `<span class="px-2 py-1 text-xs font-bold text-slate-400">...</span>`
-                : `<button onclick="goToPage(${p})"
-                    class="min-w-[34px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${p === state.page ? 'bg-slate-900 text-white shadow-sm' : 'border bg-white text-slate-700 hover:bg-slate-50'}">
-                    ${p}
-                  </button>`
-              ).join('')}
-              <button onclick="goToPage(${state.page + 1})" ${state.page === totalPages ? 'disabled' : ''}
-                class="px-3 py-1.5 rounded-lg border bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                다음
-              </button>
-            </div>
-          ` : ''}
-        `}
+        <!-- 검색 결과 영역 -->
+        <div id="catalogResults">
+          ${renderResultsHtml()}
+        </div>
       `;
 
       const nextPeekBar = document.getElementById('charPeekBar');
       if (nextPeekBar && prevPeekScroll > 0) {
         nextPeekBar.scrollLeft = prevPeekScroll;
-      }
-
-      if (wasSearchFocused) {
-        const nextInput = document.getElementById('catalogSearchInput');
-        if (nextInput) {
-          nextInput.focus();
-          if (selStart !== null && selEnd !== null) {
-            nextInput.setSelectionRange(selStart, selEnd);
-          }
-        }
       }
     }
 
