@@ -456,7 +456,7 @@
     function renderTopNav() {
       return `
         <div class="flex items-center justify-between mb-6 pb-3 border-b border-slate-200/80">
-                    <button onclick="goView('landing')" class="flex items-center gap-2 text-lg font-extrabold text-slate-900 hover:opacity-80">
+          <button onclick="goView('landing')" class="flex items-center gap-2 text-lg font-extrabold text-slate-900 hover:opacity-80">
             <span>🦖</span>
             <span>공룡공구</span>
             <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold tracking-wide">BETA</span>
@@ -663,14 +663,13 @@
               🦖
             </div>
             <p class="text-xl sm:text-2xl font-bold text-slate-700 mb-2">안녕하세요</p>
-                        <h1 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight break-keep mb-5">
+            <h1 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight break-keep mb-5">
               공룡공구에 오신 것을 환영합니다
             </h1>
             <div class="w-full max-w-sm mb-8 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed break-keep">
               <span class="font-bold">🚧 현재 베타 테스트 중입니다</span><br/>
               오류 제보와 의견은 언제든 환영합니다. dinosaurggongu@gmail.com
             </div>
-
 
             <div class="w-full max-w-xs space-y-3.5">
               <button onclick="goView('create')" class="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base sm:text-lg font-bold shadow-md hover:shadow-lg transition">
@@ -822,7 +821,7 @@
       goView('create');
     }
 
-        function renderTemplates() {
+    function renderTemplates() {
       const list = state.templates || [];
       const popularList = [...list]
         .sort((a, b) => (b.template_uses || 0) - (a.template_uses || 0))
@@ -898,7 +897,6 @@
         fetchTemplates();
       };
     }
-
 
     // 4. 내 공구 확인하기 화면
     async function fetchMyRooms() {
@@ -1204,7 +1202,8 @@
 
       return { orderMap, productTotals, partForeignSums, partTotalQtys, activeBuyers, rate, totalShipping, shippingPerPerson };
     }
-function toggleTableTranspose() {
+
+    function toggleTableTranspose() {
       state.tableTransposed = !state.tableTransposed;
       if (typeof render === 'function') render();
       else if (typeof renderRoom === 'function') renderRoom();
@@ -1280,6 +1279,7 @@ function toggleTableTranspose() {
           }
         </td>`;
     }
+
     function getCustomsStorageKey() {
       const roomKey = (state.room && state.room.id) || location.search || 'default';
       return `gg_customs_limit_${roomKey}`;
@@ -1398,6 +1398,7 @@ function toggleTableTranspose() {
         </div>
       `;
     }
+
     function renderRoom() {
       const prevWrap = document.querySelector('.table-wrap');
       const prevScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
@@ -1510,7 +1511,7 @@ function toggleTableTranspose() {
               </div>
             </div>
           ` : `
-<div class="flex items-center justify-between px-3 py-2 bg-slate-50 border-b text-xs">
+            <div class="flex items-center justify-between px-3 py-2 bg-slate-50 border-b text-xs">
               <span class="text-slate-500 font-medium">
                 ${state.tableTransposed ? '세로형 (물품별 보기)' : '가로형 (참여자별 보기)'}
               </span>
@@ -1526,7 +1527,7 @@ function toggleTableTranspose() {
             ` : ''}
             <div class="table-wrap">
               ${state.tableTransposed ? `
-             <!-- 세로형 표 (모바일 기본: 왼쪽=상품, 위쪽=참여자) -->
+                <!-- 세로형 표 (모바일 기본: 왼쪽=상품, 위쪽=참여자) -->
                 <table class="w-full border-collapse text-xs">
                   <thead>
                     <tr class="bg-slate-100 text-slate-700">
@@ -1749,12 +1750,12 @@ function toggleTableTranspose() {
           </div>
         ` : ''}
       `;
-            const nextWrap = document.querySelector('.table-wrap');
+
+      const nextWrap = document.querySelector('.table-wrap');
       if (nextWrap) {
         nextWrap.scrollLeft = prevScrollLeft;
         nextWrap.scrollTop = prevScrollTop;
       }
-
     }
 
     // 참여자 본인 수량 변경
@@ -1982,7 +1983,7 @@ function toggleTableTranspose() {
 
     // 상품 정보 수정 모달 열기
     function openEditProductModal(productId) {
-      const p = state.products.find(item => item.id === productId);
+      const p = state.products.find(item => String(item.id) === String(productId));
       if (!p) return;
       document.getElementById('epId').value = p.id;
       document.getElementById('epName').value = p.name;
@@ -2057,8 +2058,7 @@ function toggleTableTranspose() {
       }
     };
 
-    function renderHostPanel() {
-     // 상품 복제: 입력창에 불러오기
+    // 상품 복제: 입력창에 불러오기
     function clearClonedProdImage() {
       const urlInput = document.getElementById('apClonedImgUrl');
       const wrap = document.getElementById('apClonedImgPreviewWrap');
@@ -2083,7 +2083,7 @@ function toggleTableTranspose() {
     }
 
     function cloneProductToForm(productId) {
-      const p = state.products.find(item => item.id === productId);
+      const p = state.products.find(item => String(item.id) === String(productId));
       if (!p) return;
 
       const nameEl = document.getElementById('apName');
@@ -2278,6 +2278,7 @@ function toggleTableTranspose() {
         </div>
       `;
 
+      // 새 이미지 파일 선택 시 복제된 기존 이미지 해제
       const apImgEl = document.getElementById('apImg');
       if (apImgEl) {
         apImgEl.onchange = () => {
@@ -2287,6 +2288,7 @@ function toggleTableTranspose() {
         };
       }
 
+      // 상품 추가 이벤트
       document.getElementById('addProdForm').onsubmit = async (e) => {
         e.preventDefault();
         const btn = document.getElementById('apSubmitBtn');
@@ -2351,6 +2353,7 @@ function toggleTableTranspose() {
         }
       };
 
+      // 방 설정 수정 이벤트
       document.getElementById('editRoomForm').onsubmit = async (e) => {
         e.preventDefault();
         const title = document.getElementById('erTitle').value.trim();
