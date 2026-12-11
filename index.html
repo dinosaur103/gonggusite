@@ -210,6 +210,42 @@
     </div>
   </div>
 
+  <!-- 참여자별 배송비 개별 수정 모달 -->
+  <div id="partShippingModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="psTitle" class="text-base font-bold">참여자 배송비 개별 수정</h3>
+        <button type="button" onclick="closeModal('partShippingModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <form id="partShippingForm" class="space-y-4" autocomplete="off">
+        <input id="psPartId" type="hidden" />
+
+        <div id="psOverseasWrap" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">해외배송비 개별 금액 (원)</label>
+          <input id="psOverseasFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="예: 4500 (비우면 0원)" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <p class="text-[11px] text-slate-400 mt-1">해외배송비가 '인당 따로'일 때 이 참여자에게 적용됩니다.</p>
+        </div>
+
+        <div id="psDomesticWrap">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">국내배송비 (원)</label>
+          <input id="psDomesticFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="비우면 기본값 자동 적용" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <p id="psDomesticHint" class="text-[11px] text-slate-400 mt-1"></p>
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" onclick="document.getElementById('psDomesticFee').value=''" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">기본값(초기화)</button>
+            <button type="button" onclick="document.getElementById('psDomesticFee').value='0'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">0원(직거래)</button>
+            <button type="button" onclick="document.getElementById('psDomesticFee').value='1800'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">1,800원(반택/준등기)</button>
+            <button type="button" onclick="document.getElementById('psDomesticFee').value='3500'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">3,500원(일반택배)</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('partShippingModal')" class="flex-1 py-2 border rounded-lg text-sm font-medium text-slate-600">취소</button>
+          <button id="psSubmitBtn" type="submit" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = 'https://zoodlhvqcesekmonzotz.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_iexyYfls1bv2-DrpfNz02A_MIjA0vT7';
@@ -437,6 +473,8 @@
       if (msg.includes('INVALID_PIN_FORMAT')) return '비밀번호는 숫자 4자리로 입력해 주세요.';
       if (msg.includes('SHORT_PIN')) return '공구주 비밀번호는 4자리 이상 입력해 주세요.';
       if (msg.includes('ROOM_NOT_FOUND')) return '존재하지 않는 공구 방입니다.';
+      if (msg.includes('INVALID_SHIPPING_MODE')) return '올바른 해외배송비 분배 방식을 선택해 주세요.';
+      if (msg.includes('api_update_shipping_config') || msg.includes('api_set_participant_shipping')) return '배송비 설정 SQL이 아직 Supabase에 적용되지 않았습니다. 안내드린 SQL을 먼저 실행해 주세요.';
       return '처리 중 오류가 발생했습니다: ' + msg;
     }
 
@@ -696,6 +734,64 @@
       `;
     }
 
+    // 배송비 설정 UI 토글 헬퍼 (생성/수정 공용)
+    function updateShippingFormUI(prefix) {
+      const modeEl = document.getElementById(`${prefix}SplitMode`);
+      const shipEl = document.getElementById(`${prefix}Ship`);
+      const shipHintEl = document.getElementById(`${prefix}ShipHint`);
+      const domEnabledEl = document.getElementById(`${prefix}DomEnabled`);
+      const domFeeWrap = document.getElementById(`${prefix}DomFeeWrap`);
+
+      const mode = modeEl ? modeEl.value : 'per_person';
+      const domEnabled = domEnabledEl ? domEnabledEl.value === 'true' : false;
+
+      ['per_person', 'per_item', 'custom'].forEach(m => {
+        const btn = document.getElementById(`${prefix}SplitBtn_${m}`);
+        if (!btn) return;
+        const active = m === mode;
+        btn.className = active
+          ? 'py-1.5 px-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition'
+          : 'py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+      });
+
+      if (shipEl) {
+        const isCustom = mode === 'custom';
+        shipEl.disabled = isCustom;
+        shipEl.classList.toggle('bg-slate-100', isCustom);
+        shipEl.classList.toggle('text-slate-400', isCustom);
+      }
+      if (shipHintEl) {
+        if (mode === 'per_person') shipHintEl.textContent = '주문한 참여자 인원수대로 1/N 정산됩니다.';
+        else if (mode === 'per_item') shipHintEl.textContent = '참여자별 주문 물건 개수 비율대로 정산됩니다.';
+        else shipHintEl.textContent = '인당 따로: 방에서 참여자별로 해외배송비를 직접 입력합니다.';
+      }
+
+      ['true', 'false'].forEach(v => {
+        const btn = document.getElementById(`${prefix}DomBtn_${v}`);
+        if (!btn) return;
+        const active = String(domEnabled) === v;
+        btn.className = active
+          ? 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm transition'
+          : 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+      });
+
+      if (domFeeWrap) {
+        domFeeWrap.classList.toggle('hidden', !domEnabled);
+      }
+    }
+
+    function setShippingSplitModeUI(prefix, mode) {
+      const el = document.getElementById(`${prefix}SplitMode`);
+      if (el) el.value = mode;
+      updateShippingFormUI(prefix);
+    }
+
+    function setDomesticEnabledUI(prefix, enabled) {
+      const el = document.getElementById(`${prefix}DomEnabled`);
+      if (el) el.value = enabled ? 'true' : 'false';
+      updateShippingFormUI(prefix);
+    }
+
     // 2. 공구 만들기 화면
     function renderCreateRoom() {
       if (!state.user) {
@@ -723,18 +819,46 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">공구주 비밀번호 (4자리 이상) *</label>
                 <input id="crPin" type="password" minlength="4" required placeholder="상품 등록·확정 잠금에 사용됩니다" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">적용 환율 (원화=1)</label>
-                  <input id="crRate" type="text" inputmode="decimal" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" value="1" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                  <p class="text-[11px] text-slate-400 mt-0.5">예: 1엔=9.3원이면 9.3 입력</p>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">적용 환율 (원화=1)</label>
+                <input id="crRate" type="text" inputmode="decimal" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" value="1" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <p class="text-[11px] text-slate-400 mt-0.5">예: 1엔=9.3원이면 9.3 입력</p>
+              </div>
+
+              <!-- 해외배송비 설정 -->
+              <div class="p-3.5 rounded-xl bg-slate-50 border space-y-2.5">
+                <label class="block text-xs font-bold text-slate-700">해외배송비 정산 방식</label>
+                <input id="crSplitMode" type="hidden" value="per_person" />
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" id="crSplitBtn_per_person" onclick="setShippingSplitModeUI('cr', 'per_person')">인원수 (1/N)</button>
+                  <button type="button" id="crSplitBtn_per_item" onclick="setShippingSplitModeUI('cr', 'per_item')">물건수 비례</button>
+                  <button type="button" id="crSplitBtn_custom" onclick="setShippingSplitModeUI('cr', 'custom')">인당 따로</button>
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">총 배송비 (원, 1/N 정산)</label>
-                  <input id="crShip" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="0" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                  <p class="text-[11px] text-slate-400 mt-0.5">나중에 수정할 수 있어요</p>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">총 해외배송비 (원)</label>
+                  <input id="crShip" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="0" class="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <p id="crShipHint" class="text-[11px] text-slate-400 mt-0.5"></p>
                 </div>
               </div>
+
+              <!-- 국내배송비 설정 -->
+              <div class="p-3.5 rounded-xl bg-slate-50 border space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="text-xs font-bold text-slate-700">국내배송비</label>
+                  <span class="text-[11px] text-slate-400">공구주(👑)는 자동 0원</span>
+                </div>
+                <input id="crDomEnabled" type="hidden" value="true" />
+                <div class="flex gap-1.5">
+                  <button type="button" id="crDomBtn_true" onclick="setDomesticEnabledUI('cr', true)">적용</button>
+                  <button type="button" id="crDomBtn_false" onclick="setDomesticEnabledUI('cr', false)">적용 안 함</button>
+                </div>
+                <div id="crDomFeeWrap">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">1인당 기본 국내배송비 (원)</label>
+                  <input id="crDomFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="2000" class="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <p class="text-[11px] text-slate-400 mt-0.5">기본 2,000원 자동 적용 · 나중에 참여자별로 개별 수정할 수 있어요.</p>
+                </div>
+              </div>
+
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">자동 마감 시각 (선택)</label>
                 <input id="crDeadline" type="datetime-local" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -752,12 +876,18 @@
         </div>
       `;
 
+      updateShippingFormUI('cr');
+
       document.getElementById('createRoomForm').onsubmit = async (e) => {
         e.preventDefault();
         const title = document.getElementById('crTitle').value.trim();
         const pin = document.getElementById('crPin').value.trim();
         const rate = Number(document.getElementById('crRate').value);
-        const ship = Number(document.getElementById('crShip').value || 0);
+        const splitMode = document.getElementById('crSplitMode').value || 'per_person';
+        const ship = splitMode === 'custom' ? 0 : Number(document.getElementById('crShip').value || 0);
+        const domEnabled = document.getElementById('crDomEnabled').value === 'true';
+        const domFeeRaw = document.getElementById('crDomFee').value.trim();
+        const domFee = domFeeRaw === '' ? 2000 : Number(domFeeRaw);
         const dlVal = document.getElementById('crDeadline').value;
         const deadline = dlVal ? new Date(dlVal).toISOString() : null;
 
@@ -780,6 +910,18 @@
           return;
         }
 
+        const { error: shipCfgErr } = await sb.rpc('api_update_shipping_config', {
+          p_room_id: data,
+          p_host_pin: pin,
+          p_shipping_split_mode: splitMode,
+          p_domestic_shipping_enabled: domEnabled,
+          p_domestic_shipping_fee: domFee,
+          p_user_token: state.user?.token || null,
+        });
+        if (shipCfgErr) {
+          showToast(parseRpcError(shipCfgErr), true);
+        }
+
         const tplRaw = (document.getElementById('crTemplate')?.value || '').trim();
         const tplMatch = tplRaw.match(/(?:template|room)=([a-zA-Z0-9_-]+)/);
         const tplId = tplMatch ? tplMatch[1] : tplRaw;
@@ -795,7 +937,9 @@
 
         localStorage.setItem(`gg_host_${data}`, pin);
         saveRecentRoom(data, title, 'host');
-        showToast('공구 방이 생성되었습니다! 이제 상품을 등록해 보세요.');
+        if (!shipCfgErr) {
+          showToast('공구 방이 생성되었습니다! 이제 상품을 등록해 보세요.');
+        }
         navigateToRoom(data);
       };
     }
@@ -1196,11 +1340,89 @@
       }
 
       const activeBuyers = state.participants.filter(p => (partTotalQtys.get(p.id) || 0) > 0).length;
+      let totalAllQty = 0;
+      for (const p of state.participants) {
+        totalAllQty += (partTotalQtys.get(p.id) || 0);
+      }
+
       const rate = Number(state.room.exchange_rate || 1);
       const totalShipping = Number(state.room.shipping_fee || 0);
-      const shippingPerPerson = activeBuyers > 0 ? Math.ceil(totalShipping / activeBuyers) : 0;
+      const splitMode = ['per_person', 'per_item', 'custom'].includes(state.room.shipping_split_mode)
+        ? state.room.shipping_split_mode
+        : 'per_person';
+      const splitModeLabel = splitMode === 'per_item' ? '물건수' : (splitMode === 'custom' ? '개별' : '1/N');
+      const splitModeFullLabel = splitMode === 'per_item' ? '물건수 비례' : (splitMode === 'custom' ? '인당 따로' : '인원수 1/N');
 
-      return { orderMap, productTotals, partForeignSums, partTotalQtys, activeBuyers, rate, totalShipping, shippingPerPerson };
+      const shippingPerPerson = activeBuyers > 0 ? Math.ceil(totalShipping / activeBuyers) : 0;
+      const shippingPerItemApprox = totalAllQty > 0 ? Math.ceil(totalShipping / totalAllQty) : 0;
+
+      const domesticEnabled = state.room.domestic_shipping_enabled === true;
+      const domesticBaseFee = state.room.domestic_shipping_fee != null ? Number(state.room.domestic_shipping_fee) : 2000;
+
+      const partOverseasShipMap = new Map();
+      const partDomesticShipMap = new Map();
+      const partDomesticIsCustomMap = new Map();
+
+      let grandGoodsKrw = 0;
+      let grandOverseasShipKrw = 0;
+      let grandDomesticShipKrw = 0;
+
+      for (const p of state.participants) {
+        const partQty = partTotalQtys.get(p.id) || 0;
+        const goodsKrw = Math.ceil((partForeignSums.get(p.id) || 0) * rate);
+        grandGoodsKrw += goodsKrw;
+
+        let overseasKrw = 0;
+        if (splitMode === 'custom') {
+          overseasKrw = p.custom_overseas_shipping_fee != null ? Number(p.custom_overseas_shipping_fee) : 0;
+        } else if (splitMode === 'per_item') {
+          overseasKrw = (partQty > 0 && totalAllQty > 0) ? Math.ceil((totalShipping * partQty) / totalAllQty) : 0;
+        } else {
+          overseasKrw = partQty > 0 ? shippingPerPerson : 0;
+        }
+        partOverseasShipMap.set(p.id, overseasKrw);
+        grandOverseasShipKrw += overseasKrw;
+
+        let domKrw = 0;
+        let isCustomDom = false;
+        if (domesticEnabled) {
+          if (p.custom_domestic_shipping_fee !== null && p.custom_domestic_shipping_fee !== undefined) {
+            domKrw = Number(p.custom_domestic_shipping_fee);
+            isCustomDom = true;
+          } else if (isParticipantHost(p)) {
+            domKrw = 0;
+          } else if (partQty > 0) {
+            domKrw = domesticBaseFee;
+          }
+        }
+        partDomesticShipMap.set(p.id, domKrw);
+        partDomesticIsCustomMap.set(p.id, isCustomDom);
+        grandDomesticShipKrw += domKrw;
+      }
+
+      return {
+        orderMap,
+        productTotals,
+        partForeignSums,
+        partTotalQtys,
+        activeBuyers,
+        totalAllQty,
+        rate,
+        totalShipping,
+        splitMode,
+        splitModeLabel,
+        splitModeFullLabel,
+        shippingPerPerson,
+        shippingPerItemApprox,
+        domesticEnabled,
+        domesticBaseFee,
+        partOverseasShipMap,
+        partDomesticShipMap,
+        partDomesticIsCustomMap,
+        grandGoodsKrw,
+        grandOverseasShipKrw,
+        grandDomesticShipKrw,
+      };
     }
 
     function toggleTableTranspose() {
@@ -1416,19 +1638,26 @@
 
       let myPayText = '';
       if (state.me) {
-        const myQty = stats.partTotalQtys.get(state.me.id) || 0;
         const myGoodsKrw = Math.ceil((stats.partForeignSums.get(state.me.id) || 0) * stats.rate);
-        const myShip = myQty > 0 ? stats.shippingPerPerson : 0;
-        myPayText = `${(myGoodsKrw + myShip).toLocaleString()}원`;
+        const myOverseasShip = stats.partOverseasShipMap.get(state.me.id) || 0;
+        const myDomesticShip = stats.partDomesticShipMap.get(state.me.id) || 0;
+        myPayText = `${(myGoodsKrw + myOverseasShip + myDomesticShip).toLocaleString()}원`;
       }
 
-      let grandGoodsKrw = 0;
-      let grandShipKrw = 0;
-      for (const p of sortedParticipants) {
-        const qty = stats.partTotalQtys.get(p.id) || 0;
-        grandGoodsKrw += Math.ceil((stats.partForeignSums.get(p.id) || 0) * stats.rate);
-        if (qty > 0) grandShipKrw += stats.shippingPerPerson;
-      }
+      const grandGoodsKrw = stats.grandGoodsKrw;
+      const grandOverseasShipKrw = stats.grandOverseasShipKrw;
+      const grandDomesticShipKrw = stats.grandDomesticShipKrw;
+      const grandFinalKrw = grandGoodsKrw + grandOverseasShipKrw + grandDomesticShipKrw;
+
+      const overseasSummaryText = stats.splitMode === 'custom'
+        ? `해외배송비 <b class="text-slate-700">인당 따로</b> (합계 ${grandOverseasShipKrw.toLocaleString()}원)`
+        : stats.splitMode === 'per_item'
+          ? `해외배송비 <b class="text-slate-700">${stats.totalShipping.toLocaleString()}원</b> (물건수 비례 · 총 ${stats.totalAllQty}개 기준 1개당 약 ${stats.shippingPerItemApprox.toLocaleString()}원)`
+          : `해외배송비 <b class="text-slate-700">${stats.totalShipping.toLocaleString()}원</b> (인원수 1/N · ${stats.activeBuyers}명 기준 1인당 ${stats.shippingPerPerson.toLocaleString()}원)`;
+
+      const domesticSummaryText = stats.domesticEnabled
+        ? ` · 국내배송비 <b class="text-slate-700">기본 ${stats.domesticBaseFee.toLocaleString()}원</b> (공구주 0원)`
+        : '';
 
       document.getElementById('app').innerHTML = `
         ${renderTopNav()}
@@ -1439,14 +1668,13 @@
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1">
                 ${statusBadge}
-                ${state.isHostVerified ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">👑 공구주 모드 (전체 수량 수정 가능)</span>` : ''}
+                ${state.isHostVerified ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">👑 공구주 모드 (전체 수량·배송비 수정 가능)</span>` : ''}
                 <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">방 코드: ${esc(state.room.id)}</span>
                 ${state.room.deadline_at && !state.room.is_locked ? `<span id="countdownText" class="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full"></span>` : ''}
               </div>
               <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${esc(state.room.title)}</h1>
-              <p class="text-xs text-slate-500 mt-1">
-                적용 환율 <b class="text-slate-700">${stats.rate}</b> · 총 배송비 <b class="text-slate-700">${stats.totalShipping.toLocaleString()}원</b>
-                (주문 참여자 ${stats.activeBuyers}명 기준 1인당 ${stats.shippingPerPerson.toLocaleString()}원)
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                적용 환율 <b class="text-slate-700">${stats.rate}</b> · ${overseasSummaryText}${domesticSummaryText}
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -1612,27 +1840,47 @@
                       <td class="bg-slate-100 px-1.5 py-1.5 text-right font-bold whitespace-nowrap">${grandGoodsKrw.toLocaleString()}원</td>
                     </tr>
                     <tr class="bg-slate-50/90 border-b text-[11px]">
-                      <td class="sticky-left bg-slate-100 border-r px-2 py-1.5 font-bold text-slate-600">배송비 <span class="font-normal text-slate-400">1/N</span></td>
+                      <td class="sticky-left bg-slate-100 border-r px-2 py-1.5 font-bold text-slate-600">해외배송비 <span class="font-normal text-slate-400">${stats.splitModeLabel}</span></td>
                       ${sortedParticipants.map(part => {
-                        const partQty = stats.partTotalQtys.get(part.id) || 0;
-                        const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
-                        return `<td class="border-r px-1.5 py-1.5 text-right text-slate-500 whitespace-nowrap">${shipKrw.toLocaleString()}원</td>`;
+                        const overseasKrw = stats.partOverseasShipMap.get(part.id) || 0;
+                        const canEditOverseas = state.isHostVerified && stats.splitMode === 'custom';
+                        return `<td class="border-r px-1.5 py-1.5 text-right text-slate-500 whitespace-nowrap">
+                          ${canEditOverseas
+                            ? `<button type="button" onclick="openParticipantShippingModal('${esc(part.id)}')" class="underline decoration-dotted text-sky-700 font-semibold hover:text-sky-900" title="클릭해 개별 해외배송비 수정">${overseasKrw.toLocaleString()}원</button>`
+                            : `${overseasKrw.toLocaleString()}원`}
+                        </td>`;
                       }).join('')}
-                      <td class="bg-slate-100 px-1.5 py-1.5 text-right font-semibold text-slate-600 whitespace-nowrap">${grandShipKrw.toLocaleString()}원</td>
+                      <td class="bg-slate-100 px-1.5 py-1.5 text-right font-semibold text-slate-600 whitespace-nowrap">${grandOverseasShipKrw.toLocaleString()}원</td>
                     </tr>
+                    ${stats.domesticEnabled ? `
+                      <tr class="bg-slate-50/90 border-b text-[11px]">
+                        <td class="sticky-left bg-slate-100 border-r px-2 py-1.5 font-bold text-slate-600">국내배송비</td>
+                        ${sortedParticipants.map(part => {
+                          const domKrw = stats.partDomesticShipMap.get(part.id) || 0;
+                          const isCustomDom = stats.partDomesticIsCustomMap.get(part.id);
+                          const textCls = isCustomDom ? 'text-indigo-700 font-bold' : 'text-slate-500';
+                          return `<td class="border-r px-1.5 py-1.5 text-right whitespace-nowrap">
+                            ${state.isHostVerified
+                              ? `<button type="button" onclick="openParticipantShippingModal('${esc(part.id)}')" class="underline decoration-dotted ${textCls} hover:text-slate-900" title="클릭해 개별 국내배송비 수정">${domKrw.toLocaleString()}원${isCustomDom ? '*' : ''}</button>`
+                              : `<span class="${textCls}">${domKrw.toLocaleString()}원</span>`}
+                          </td>`;
+                        }).join('')}
+                        <td class="bg-slate-100 px-1.5 py-1.5 text-right font-semibold text-slate-600 whitespace-nowrap">${grandDomesticShipKrw.toLocaleString()}원</td>
+                      </tr>
+                    ` : ''}
                   </tbody>
                   <tfoot>
                     <tr class="bg-slate-900 text-white font-bold text-[11px]">
                       <td class="sticky-bottom-left bg-slate-900 border-r border-slate-700 px-2 py-2.5">최종 입금액</td>
                       ${sortedParticipants.map(part => {
                         const isMe = state.me && state.me.id === part.id;
-                        const partQty = stats.partTotalQtys.get(part.id) || 0;
                         const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
-                        const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
-                        const finalKrw = goodsKrw + shipKrw;
+                        const overseasKrw = stats.partOverseasShipMap.get(part.id) || 0;
+                        const domKrw = stats.partDomesticShipMap.get(part.id) || 0;
+                        const finalKrw = goodsKrw + overseasKrw + domKrw;
                         return `<td class="sticky-bottom ${isMe ? 'bg-emerald-900 text-emerald-200' : 'bg-slate-900'} border-r border-slate-700 px-1.5 py-2.5 text-right whitespace-nowrap">${finalKrw.toLocaleString()}원</td>`;
                       }).join('')}
-                      <td class="sticky-bottom bg-slate-900 px-2 py-2.5 text-right text-amber-300 whitespace-nowrap">${(grandGoodsKrw + grandShipKrw).toLocaleString()}원</td>
+                      <td class="sticky-bottom bg-slate-900 px-2 py-2.5 text-right text-amber-300 whitespace-nowrap">${grandFinalKrw.toLocaleString()}원</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -1672,14 +1920,15 @@
                       }).join('')}
                       <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-center min-w-[72px] text-xs font-bold">환율</th>
                       <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[100px] text-xs font-bold">물건값</th>
-                      <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[95px] text-xs font-bold">배송비<br/><span class="font-normal text-slate-400">1/N</span></th>
+                      <th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[100px] text-xs font-bold">해외배송비<br/><span class="font-normal text-slate-400">${stats.splitModeLabel}</span></th>
+                      ${stats.domesticEnabled ? `<th class="sticky-top bg-slate-100 border-b border-r px-3 py-3 text-right min-w-[100px] text-xs font-bold">국내배송비<br/><span class="font-normal text-slate-400">기본 ${stats.domesticBaseFee.toLocaleString()}원</span></th>` : ''}
                       <th class="sticky-top bg-slate-100 border-b px-3 py-3 text-right min-w-[110px] text-xs font-bold text-emerald-700">최종 입금액</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${sortedParticipants.length === 0 ? `
                       <tr>
-                        <td colspan="${state.products.length + 5}" class="py-10 text-center text-slate-400 text-sm">
+                        <td colspan="${state.products.length + (stats.domesticEnabled ? 6 : 5)}" class="py-10 text-center text-slate-400 text-sm">
                           아직 입장한 참여자가 없습니다. 위 <b>닉네임으로 입장하기</b> 버튼을 눌러 첫 주문을 시작해 보세요!
                         </td>
                       </tr>
@@ -1688,10 +1937,13 @@
                       const partIsHost = isParticipantHost(part);
                       const rowBg = isMe ? 'bg-emerald-50/70' : (partIsHost ? 'bg-amber-50/40' : 'bg-white');
                       const stickyBg = isMe ? 'bg-emerald-50' : (partIsHost ? 'bg-amber-50/80' : 'bg-white');
-                      const partQty = stats.partTotalQtys.get(part.id) || 0;
                       const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
-                      const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
-                      const finalKrw = goodsKrw + shipKrw;
+                      const overseasKrw = stats.partOverseasShipMap.get(part.id) || 0;
+                      const domKrw = stats.partDomesticShipMap.get(part.id) || 0;
+                      const isCustomDom = stats.partDomesticIsCustomMap.get(part.id);
+                      const finalKrw = goodsKrw + overseasKrw + domKrw;
+                      const canEditOverseas = state.isHostVerified && stats.splitMode === 'custom';
+                      const domTextCls = isCustomDom ? 'text-indigo-700 font-bold' : 'text-slate-500';
 
                       return `
                         <tr class="${rowBg} border-b hover:bg-slate-50/70">
@@ -1704,9 +1956,20 @@
                           </td>
                           ${state.products.map(prod => renderQtyCell(part, prod, isMe, locked, stats)).join('')}
                           <td class="border-r px-3 py-2.5 text-center text-xs text-slate-500">${stats.rate}</td>
-                          <td class="border-r px-3 py-2.5 text-right text-xs sm:text-sm font-medium">${goodsKrw.toLocaleString()}원</td>
-                          <td class="border-r px-3 py-2.5 text-right text-xs text-slate-500">${shipKrw.toLocaleString()}원</td>
-                          <td class="px-3 py-2.5 text-right text-xs sm:text-sm font-bold text-emerald-700">${finalKrw.toLocaleString()}원</td>
+                          <td class="border-r px-3 py-2.5 text-right text-xs sm:text-sm font-medium whitespace-nowrap">${goodsKrw.toLocaleString()}원</td>
+                          <td class="border-r px-3 py-2.5 text-right text-xs text-slate-500 whitespace-nowrap">
+                            ${canEditOverseas
+                              ? `<button type="button" onclick="openParticipantShippingModal('${esc(part.id)}')" class="underline decoration-dotted text-sky-700 font-semibold hover:text-sky-900" title="클릭해 개별 해외배송비 수정">${overseasKrw.toLocaleString()}원</button>`
+                              : `${overseasKrw.toLocaleString()}원`}
+                          </td>
+                          ${stats.domesticEnabled ? `
+                            <td class="border-r px-3 py-2.5 text-right text-xs whitespace-nowrap">
+                              ${state.isHostVerified
+                                ? `<button type="button" onclick="openParticipantShippingModal('${esc(part.id)}')" class="underline decoration-dotted ${domTextCls} hover:text-slate-900" title="클릭해 개별 국내배송비 수정">${domKrw.toLocaleString()}원${isCustomDom ? ' <span class="text-[10px]">(개별)</span>' : ''}</button>`
+                                : `<span class="${domTextCls}">${domKrw.toLocaleString()}원</span>`}
+                            </td>
+                          ` : ''}
+                          <td class="px-3 py-2.5 text-right text-xs sm:text-sm font-bold text-emerald-700 whitespace-nowrap">${finalKrw.toLocaleString()}원</td>
                         </tr>
                       `;
                     }).join('')}
@@ -1719,9 +1982,10 @@
                         return `<td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-2 py-3 text-center">${total}개${prod.max_qty ? ` / ${prod.max_qty}` : ''}</td>`;
                       }).join('')}
                       <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-center">-</td>
-                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandGoodsKrw.toLocaleString()}원</td>
-                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right">${grandShipKrw.toLocaleString()}원</td>
-                      <td class="sticky-bottom bg-slate-900 px-3 py-3 text-right text-amber-300">${(grandGoodsKrw + grandShipKrw).toLocaleString()}원</td>
+                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right whitespace-nowrap">${grandGoodsKrw.toLocaleString()}원</td>
+                      <td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right whitespace-nowrap">${grandOverseasShipKrw.toLocaleString()}원</td>
+                      ${stats.domesticEnabled ? `<td class="sticky-bottom bg-slate-900 border-r border-slate-700 px-3 py-3 text-right whitespace-nowrap">${grandDomesticShipKrw.toLocaleString()}원</td>` : ''}
+                      <td class="sticky-bottom bg-slate-900 px-3 py-3 text-right text-amber-300 whitespace-nowrap">${grandFinalKrw.toLocaleString()}원</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -2137,8 +2401,101 @@
       showToast('상품 정보를 입력창에 불러왔습니다.');
     }
 
+    // 참여자별 배송비 개별 수정 모달 열기
+    function openParticipantShippingModal(participantId) {
+      if (!state.isHostVerified) {
+        showToast('공구주 인증 후 이용할 수 있습니다.', true);
+        return;
+      }
+      const part = state.participants.find(p => String(p.id) === String(participantId));
+      if (!part) return;
+
+      const stats = computeStats();
+      const partIsHost = isParticipantHost(part);
+      const partQty = stats.partTotalQtys.get(part.id) || 0;
+
+      document.getElementById('psPartId').value = part.id;
+      document.getElementById('psTitle').textContent = `${part.nickname}${partIsHost ? ' 👑' : ''} 배송비 개별 수정`;
+
+      const overseasWrap = document.getElementById('psOverseasWrap');
+      const overseasInput = document.getElementById('psOverseasFee');
+      if (stats.splitMode === 'custom') {
+        overseasWrap.classList.remove('hidden');
+        overseasInput.value = part.custom_overseas_shipping_fee != null ? String(part.custom_overseas_shipping_fee) : '';
+      } else {
+        overseasWrap.classList.add('hidden');
+        overseasInput.value = part.custom_overseas_shipping_fee != null ? String(part.custom_overseas_shipping_fee) : '';
+      }
+
+      const domWrap = document.getElementById('psDomesticWrap');
+      const domInput = document.getElementById('psDomesticFee');
+      const domHint = document.getElementById('psDomesticHint');
+      if (stats.domesticEnabled) {
+        domWrap.classList.remove('hidden');
+        domInput.value = part.custom_domestic_shipping_fee != null ? String(part.custom_domestic_shipping_fee) : '';
+        const defaultFee = partIsHost ? 0 : (partQty > 0 ? stats.domesticBaseFee : 0);
+        domHint.textContent = partIsHost
+          ? '비워두면 공구주 기본값(0원)이 자동 적용됩니다.'
+          : (partQty > 0
+            ? `비워두면 방 기본값(${defaultFee.toLocaleString()}원)이 자동 적용됩니다.`
+            : '주문 수량이 0개여서 비워두면 0원이 적용됩니다.');
+      } else {
+        domWrap.classList.add('hidden');
+        domInput.value = part.custom_domestic_shipping_fee != null ? String(part.custom_domestic_shipping_fee) : '';
+      }
+
+      openModal('partShippingModal');
+    }
+
+    document.getElementById('partShippingForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('psSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '저장 중...';
+
+      try {
+        const partId = document.getElementById('psPartId').value;
+        const part = state.participants.find(p => String(p.id) === String(partId));
+        const stats = computeStats();
+
+        const domRaw = document.getElementById('psDomesticFee').value.trim();
+        const customDom = stats.domesticEnabled
+          ? (domRaw === '' ? null : Number(domRaw))
+          : (part?.custom_domestic_shipping_fee ?? null);
+
+        const overseasRaw = document.getElementById('psOverseasFee').value.trim();
+        const customOverseas = stats.splitMode === 'custom'
+          ? (overseasRaw === '' ? null : Number(overseasRaw))
+          : (part?.custom_overseas_shipping_fee ?? null);
+
+        const { error } = await sb.rpc('api_set_participant_shipping', {
+          p_room_id: state.roomId,
+          p_host_pin: state.hostPin || '',
+          p_participant_id: String(partId),
+          p_custom_domestic_fee: customDom,
+          p_custom_overseas_fee: customOverseas,
+          p_user_token: state.user?.token || null,
+        });
+        if (error) throw error;
+
+        closeModal('partShippingModal');
+        showToast('참여자 배송비가 저장되었습니다.');
+        await loadRoomData();
+        if (!document.getElementById('hostPanelModal').classList.contains('hidden')) {
+          renderHostPanel();
+        }
+      } catch (err) {
+        showToast(parseRpcError(err), true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '저장하기';
+      }
+    };
+
     function renderHostPanel() {
       const r = state.room;
+      const stats = computeStats();
+      const sortedParticipants = getSortedParticipants();
       document.getElementById('hostPanelBody').innerHTML = `
         <!-- 확정 잠금 영역 -->
         <div class="p-4 rounded-xl border ${r.is_locked ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'} flex items-center justify-between gap-3">
@@ -2251,16 +2608,45 @@
               <label class="block text-xs font-semibold text-slate-600 mb-1">표 위 공지사항</label>
               <textarea id="erNotice" rows="3" lang="ko" placeholder="참여자들에게 안내할 공지사항을 입력해 주세요." class="w-full border rounded-lg px-3 py-2 text-sm">${esc(r.notice || '')}</textarea>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">환율</label>
-                <input id="erRate" type="text" inputmode="decimal" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" value="${r.exchange_rate}" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">환율</label>
+              <input id="erRate" type="text" inputmode="decimal" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" value="${r.exchange_rate}" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+            </div>
+
+            <!-- 해외배송비 설정 -->
+            <div class="p-3 rounded-xl bg-slate-50 border space-y-2.5">
+              <label class="block text-xs font-bold text-slate-700">해외배송비 정산 방식</label>
+              <input id="erSplitMode" type="hidden" value="${esc(stats.splitMode)}" />
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" id="erSplitBtn_per_person" onclick="setShippingSplitModeUI('er', 'per_person')">인원수 (1/N)</button>
+                <button type="button" id="erSplitBtn_per_item" onclick="setShippingSplitModeUI('er', 'per_item')">물건수 비례</button>
+                <button type="button" id="erSplitBtn_custom" onclick="setShippingSplitModeUI('er', 'custom')">인당 따로</button>
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">총 배송비 (원)</label>
-                <input id="erShip" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="${r.shipping_fee}" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+                <label class="block text-xs font-semibold text-slate-600 mb-1">총 해외배송비 (원)</label>
+                <input id="erShip" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="${r.shipping_fee}" class="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
+                <p id="erShipHint" class="text-[11px] text-slate-400 mt-0.5"></p>
               </div>
             </div>
+
+            <!-- 국내배송비 설정 -->
+            <div class="p-3 rounded-xl bg-slate-50 border space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-bold text-slate-700">국내배송비</label>
+                <span class="text-[11px] text-slate-400">공구주(👑)는 자동 0원</span>
+              </div>
+              <input id="erDomEnabled" type="hidden" value="${stats.domesticEnabled ? 'true' : 'false'}" />
+              <div class="flex gap-1.5">
+                <button type="button" id="erDomBtn_true" onclick="setDomesticEnabledUI('er', true)">적용</button>
+                <button type="button" id="erDomBtn_false" onclick="setDomesticEnabledUI('er', false)">적용 안 함</button>
+              </div>
+              <div id="erDomFeeWrap">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">1인당 기본 국내배송비 (원)</label>
+                <input id="erDomFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="${stats.domesticBaseFee}" class="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
+                <p class="text-[11px] text-slate-400 mt-0.5">아래 '참여자별 배송비 개별 수정'에서 사람마다 다르게 고칠 수 있어요.</p>
+              </div>
+            </div>
+
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">자동 마감 시각 (비우면 해제)</label>
               <div class="flex gap-2">
@@ -2271,6 +2657,42 @@
             <button type="submit" class="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">설정 저장하기</button>
           </form>
         </div>
+
+        ${(stats.domesticEnabled || stats.splitMode === 'custom') ? `
+          <!-- 참여자별 배송비 개별 수정 -->
+          <div class="border rounded-xl p-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h4 class="text-sm font-bold">참여자별 배송비 개별 수정</h4>
+              <span class="text-[11px] text-slate-400">표에서 금액을 눌러도 바로 수정 가능</span>
+            </div>
+            ${sortedParticipants.length === 0 ? '<p class="text-xs text-slate-400">아직 입장한 참여자가 없습니다.</p>' : `
+              <div class="space-y-2">
+                ${sortedParticipants.map(part => {
+                  const partIsHost = isParticipantHost(part);
+                  const partQty = stats.partTotalQtys.get(part.id) || 0;
+                  const overseasKrw = stats.partOverseasShipMap.get(part.id) || 0;
+                  const domKrw = stats.partDomesticShipMap.get(part.id) || 0;
+                  const isCustomDom = stats.partDomesticIsCustomMap.get(part.id);
+                  return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border">
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-800 truncate">
+                          ${esc(part.nickname)}${partIsHost ? ' 👑' : ''}
+                          <span class="font-normal text-slate-400 ml-1">(${partQty}개)</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
+                          ${stats.splitMode === 'custom' ? `<span>해외: <b class="text-sky-700">${overseasKrw.toLocaleString()}원</b></span>` : ''}
+                          ${stats.domesticEnabled ? `<span>국내: <b class="${isCustomDom ? 'text-indigo-700' : 'text-slate-700'}">${domKrw.toLocaleString()}원</b>${isCustomDom ? ' <span class="text-[10px] text-indigo-600">(개별)</span>' : (partIsHost ? ' <span class="text-[10px] text-slate-400">(공구주 제외)</span>' : '')}</span>` : ''}
+                        </div>
+                      </div>
+                      <button type="button" onclick="openParticipantShippingModal('${esc(part.id)}')" class="shrink-0 px-2.5 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 rounded-lg border border-indigo-200/80 bg-white">수정</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        ` : ''}
 
         <div class="flex items-center justify-between pt-2 border-t">
           <button onclick="deleteRoom()" class="text-xs font-bold text-rose-600 hover:text-rose-800 underline">공구방 폐쇄(영구 삭제)</button>
@@ -2353,13 +2775,19 @@
         }
       };
 
+      updateShippingFormUI('er');
+
       // 방 설정 수정 이벤트
       document.getElementById('editRoomForm').onsubmit = async (e) => {
         e.preventDefault();
         const title = document.getElementById('erTitle').value.trim();
         const notice = document.getElementById('erNotice').value;
         const rate = Number(document.getElementById('erRate').value);
+        const splitMode = document.getElementById('erSplitMode').value || 'per_person';
         const ship = Number(document.getElementById('erShip').value || 0);
+        const domEnabled = document.getElementById('erDomEnabled').value === 'true';
+        const domFeeRaw = document.getElementById('erDomFee').value.trim();
+        const domFee = domFeeRaw === '' ? 2000 : Number(domFeeRaw);
         const dlVal = document.getElementById('erDeadline').value;
         const deadline = dlVal ? new Date(dlVal).toISOString() : null;
 
@@ -2378,6 +2806,20 @@
           showToast(parseRpcError(error), true);
           return;
         }
+
+        const { error: shipCfgErr } = await sb.rpc('api_update_shipping_config', {
+          p_room_id: state.roomId,
+          p_host_pin: state.hostPin || '',
+          p_shipping_split_mode: splitMode,
+          p_domestic_shipping_enabled: domEnabled,
+          p_domestic_shipping_fee: domFee,
+          p_user_token: state.user?.token || null,
+        });
+        if (shipCfgErr) {
+          showToast(parseRpcError(shipCfgErr), true);
+          return;
+        }
+
         showToast('방 설정이 저장되었습니다.');
         await loadRoomData();
         renderHostPanel();
@@ -2494,18 +2936,27 @@
     function exportCsv() {
       const stats = computeStats();
       const sortedParticipants = getSortedParticipants();
-      const headers = ['참여자 닉네임', ...state.products.map(p => `${p.name} (${p.price_foreign})`), '환율', '물건값(원)', '배송비 1/N(원)', '최종 입금액(원)'];
+      const headers = [
+        '참여자 닉네임',
+        ...state.products.map(p => `${p.name} (${p.price_foreign})`),
+        '환율',
+        '물건값(원)',
+        `해외배송비 ${stats.splitModeLabel}(원)`,
+        ...(stats.domesticEnabled ? ['국내배송비(원)'] : []),
+        '최종 입금액(원)',
+      ];
       const rows = sortedParticipants.map(part => {
-        const partQty = stats.partTotalQtys.get(part.id) || 0;
         const goodsKrw = Math.ceil((stats.partForeignSums.get(part.id) || 0) * stats.rate);
-        const shipKrw = partQty > 0 ? stats.shippingPerPerson : 0;
+        const overseasKrw = stats.partOverseasShipMap.get(part.id) || 0;
+        const domKrw = stats.partDomesticShipMap.get(part.id) || 0;
         return [
           part.nickname + (isParticipantHost(part) ? ' (공구주)' : ''),
           ...state.products.map(prod => stats.orderMap.get(`${part.id}_${prod.id}`) || 0),
           stats.rate,
           goodsKrw,
-          shipKrw,
-          goodsKrw + shipKrw,
+          overseasKrw,
+          ...(stats.domesticEnabled ? [domKrw] : []),
+          goodsKrw + overseasKrw + domKrw,
         ];
       });
 
@@ -2513,9 +2964,10 @@
         '총 합계',
         ...state.products.map(prod => stats.productTotals.get(prod.id) || 0),
         '',
-        rows.reduce((a, r) => a + Number(r[r.length - 3]), 0),
-        rows.reduce((a, r) => a + Number(r[r.length - 2]), 0),
-        rows.reduce((a, r) => a + Number(r[r.length - 1]), 0),
+        stats.grandGoodsKrw,
+        stats.grandOverseasShipKrw,
+        ...(stats.domesticEnabled ? [stats.grandDomesticShipKrw] : []),
+        stats.grandGoodsKrw + stats.grandOverseasShipKrw + stats.grandDomesticShipKrw,
       ];
 
       const csvText = '\uFEFF' + [headers, ...rows, totals]
