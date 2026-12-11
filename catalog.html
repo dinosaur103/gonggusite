@@ -93,6 +93,15 @@
     .char-peek-btn.just-deselected img {
       animation: peekDuckDown 0.24s ease-out forwards;
     }
+
+    /* 역삼각형 접기/펼치기 아이콘 */
+    .etc-caret {
+      display: inline-block;
+      transition: transform 0.2s ease;
+    }
+    .etc-caret.collapsed {
+      transform: rotate(-90deg);
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
@@ -103,7 +112,7 @@
 
   <!-- 굿즈 등록 / 수정 모달 -->
   <div id="addItemModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 my-6">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 my-6 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h3 id="modalTitle" class="text-base font-bold">치이카와 도감에 굿즈 등록</h3>
         <button type="button" onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
@@ -131,6 +140,14 @@
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">캐릭터 * (다중 선택 가능 · 선택한 캐릭터에 모두 표시)</label>
           <div id="modalCharChips" class="flex flex-wrap gap-1.5"></div>
+
+          <div class="mt-2.5 pt-2 border-t border-slate-100">
+            <button type="button" onclick="toggleModalSubCharBox()" class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800">
+              <span id="modalSubCharCaret" class="etc-caret collapsed text-[9px]">▼</span>
+              <span>기타 세부 캐릭터 직접 지정 (풍뎅이·세이렌·갑옷씨 등)</span>
+            </button>
+            <div id="modalSubCharWrap" class="hidden mt-2 flex flex-wrap gap-1.5"></div>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -193,6 +210,97 @@
       '랏코', '쿠리만쥬', '시사', '카니', '아노코', '기타'
     ];
 
+    // 나무위키(먼작귀/등장인물) 기반 '기타' 세부 캐릭터 및 자동 분류 키워드
+    const ETC_SUB_CHAR_RULES = [
+      {
+        name: '갑옷씨',
+        patterns: [/갑옷\s*씨/, /갑옷/, /鎧さん/, /ポシェットの鎧/, /労働の鎧/, /ラーメンの鎧/, /偉い鎧/],
+      },
+      {
+        name: '파자마 파티즈',
+        patterns: [/파자마\s*파티[즈스]/, /パジャマパーティーズ/],
+      },
+      {
+        name: '풍뎅이',
+        patterns: [/풍뎅이/, /장수풍뎅이/, /치이카부/, /카부토무시/, /カブトムシ/, /ちいかぶ/],
+      },
+      {
+        name: '세이렌',
+        patterns: [/세이렌/, /セイレーン/],
+      },
+      {
+        name: '인어',
+        patterns: [/인어/, /人魚/],
+      },
+      {
+        name: '섬 아저씨',
+        patterns: [/섬\s*아저씨/, /시마지로/, /島二郎/],
+      },
+      {
+        name: '한잎과 두잎',
+        patterns: [/한잎/, /두잎/, /섬\s*주민/, /잎사귀/, /葉っぱの島民/, /島民/],
+      },
+      {
+        name: '오데',
+        patterns: [/(?:^|[\s(\[【·\/,])오데(?:$|[\s)\]】·\/,와과이랑은는])/, /オデ(?!ン)/],
+      },
+      {
+        name: '고블린',
+        patterns: [/고블린/, /ゴブリン/],
+      },
+      {
+        name: '데카츠요',
+        patterns: [/데카[츠쯔]요/, /크고\s*강한/, /でかつよ/, /デカツヨ/],
+      },
+      {
+        name: '키메라',
+        patterns: [/키메라/, /キメラ/, /なっちゃったからには/],
+      },
+      {
+        name: '별똥별',
+        patterns: [/별똥별/, /검은\s*별/, /세\s*개의?\s*별/, /세\s*별/, /흐르는\s*별/, /별님/, /流れ星/, /黒い星/, /三ツ星/],
+      },
+      {
+        name: '마녀',
+        patterns: [/마녀/, /魔女/],
+      },
+      {
+        name: '악몽 코끼리',
+        patterns: [/악몽\s*코끼리/, /코끼리/, /악몽/, /ゾウ/, /悪夢/],
+      },
+      {
+        name: '개복치',
+        patterns: [/개복치/, /만보/, /マンボウ/],
+      },
+      {
+        name: '꿀맛맨',
+        patterns: [/꿀맛맨/, /무챠우마/, /むちゃうマン/],
+      },
+      {
+        name: '만티코어',
+        patterns: [/만티코어/, /マンティコア/],
+      },
+      {
+        name: '석화 뱀',
+        patterns: [/석화\s*뱀/, /(?:^|[\s(\[【·\/,])뱀(?!파이어)(?:$|[\s)\]】·\/,과와은는이])/, /へび/, /ヘビ/],
+      },
+      {
+        name: '기생 버섯',
+        patterns: [/기생\s*버섯/, /기생/, /寄生/],
+      },
+      {
+        name: '할멈',
+        patterns: [/할멈/, /산할멈/, /山姥/],
+      },
+      {
+        name: '티하',
+        patterns: [/(?:^|[\s(\[【·\/,])티하(?:$|[\s)\]】·\/,와과는이])/, /ティハ/],
+      },
+    ];
+
+    const ETC_SUB_CHAR_NAMES = ETC_SUB_CHAR_RULES.map(r => r.name);
+    const ETC_FALLBACK_NAME = '기타';
+
     const PEEK_CHARACTERS = [
       { name: '치이카와', file: 'chiikawa.png', peekY: '58%' },
       { name: '하치와레', file: 'hachiware.png', peekY: '55%' },
@@ -221,6 +329,8 @@
       editingItemId: null,
       selectedCategory: '마스코트',
       selectedChars: ['치이카와'],
+      modalSubCharOpen: false,
+      collapsedEtcGroups: {},
     };
 
     let searchTimer = null;
@@ -249,6 +359,38 @@
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       return `${y}.${m}.${day}`;
+    }
+
+    function parseItemChars(item) {
+      return (item.character_name || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    // '기타' 탭에 포함될 굿즈인지 판별
+    function isEtcTabItem(item) {
+      const chars = parseItemChars(item);
+      if (chars.length === 0) return true;
+      return chars.includes('기타') || chars.some(c => ETC_SUB_CHAR_NAMES.includes(c));
+    }
+
+    // '기타' 탭 안에서 어떤 세부 캐릭터 섹션에 들어갈지 판별 (직접 지정 우선 -> 제목/태그 자동 매칭 -> 못 찾으면 '기타')
+    function getEtcSubGroups(item) {
+      const chars = parseItemChars(item);
+      const explicitSubs = chars.filter(c => ETC_SUB_CHAR_NAMES.includes(c));
+      if (explicitSubs.length > 0) {
+        return explicitSubs;
+      }
+
+      const text = `${item.name || ''} ${item.hashtags || ''}`;
+      const matched = [];
+      for (const rule of ETC_SUB_CHAR_RULES) {
+        if (rule.patterns.some(re => re.test(text))) {
+          matched.push(rule.name);
+        }
+      }
+      return matched.length > 0 ? matched : [ETC_FALLBACK_NAME];
     }
 
     async function compressImage(file, maxSide = 900, quality = 0.8) {
@@ -350,6 +492,14 @@
       }
     }
 
+    function toggleModalSubCharBox(forceOpen = null) {
+      state.modalSubCharOpen = forceOpen !== null ? forceOpen : !state.modalSubCharOpen;
+      const wrap = document.getElementById('modalSubCharWrap');
+      const caret = document.getElementById('modalSubCharCaret');
+      if (wrap) wrap.classList.toggle('hidden', !state.modalSubCharOpen);
+      if (caret) caret.classList.toggle('collapsed', !state.modalSubCharOpen);
+    }
+
     function renderModalChips() {
       const catBox = document.getElementById('modalCategoryChips');
       if (catBox) {
@@ -380,6 +530,25 @@
           `;
         }).join('');
       }
+
+      const subBox = document.getElementById('modalSubCharWrap');
+      if (subBox) {
+        subBox.innerHTML = ETC_SUB_CHAR_NAMES.map(ch => {
+          const active = state.selectedChars.includes(ch);
+          return `
+            <button type="button" onclick="toggleModalChar('${esc(ch)}')"
+              class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'}">
+              ${active ? '✓ ' : ''}${esc(ch)}
+            </button>
+          `;
+        }).join('');
+        subBox.classList.toggle('hidden', !state.modalSubCharOpen);
+      }
+
+      const caret = document.getElementById('modalSubCharCaret');
+      if (caret) {
+        caret.classList.toggle('collapsed', !state.modalSubCharOpen);
+      }
     }
 
     function selectModalCategory(cat) {
@@ -392,7 +561,12 @@
       if (idx >= 0) {
         state.selectedChars.splice(idx, 1);
       } else {
-        state.selectedChars.push(ch);
+        // 세부 캐릭터를 직접 선택했을 때 '기타'만 단독으로 들어있었다면 깔끔하게 교체
+        if (ETC_SUB_CHAR_NAMES.includes(ch) && state.selectedChars.length === 1 && state.selectedChars[0] === '기타') {
+          state.selectedChars = [ch];
+        } else {
+          state.selectedChars.push(ch);
+        }
       }
       renderModalChips();
     }
@@ -548,6 +722,7 @@
 
       state.selectedCategory = '마스코트';
       state.selectedChars = ['치이카와'];
+      state.modalSubCharOpen = false;
       renderModalChips();
 
       const el = document.getElementById('addItemModal');
@@ -593,11 +768,10 @@
       document.getElementById('ciTags').value = item.hashtags || '';
 
       state.selectedCategory = item.category || '기타';
-      const parsedChars = (item.character_name || '')
-        .split(',')
-        .map(s => s.trim())
-        .filter(c => CHIIKAWA_CHARS.includes(c));
+      const allAllowedChars = new Set([...CHIIKAWA_CHARS, ...ETC_SUB_CHAR_NAMES]);
+      const parsedChars = parseItemChars(item).filter(c => allAllowedChars.has(c));
       state.selectedChars = parsedChars.length > 0 ? parsedChars : ['기타'];
+      state.modalSubCharOpen = state.selectedChars.some(c => ETC_SUB_CHAR_NAMES.includes(c)) || state.selectedChars.includes('기타');
       renderModalChips();
 
       const el = document.getElementById('addItemModal');
@@ -756,6 +930,20 @@
       render();
     }
 
+    function openEtcAndJump(groupName) {
+      state.detailId = null;
+      state.characterFilter = '기타';
+      state.page = 1;
+      state.collapsedEtcGroups[groupName] = false;
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('id')) {
+        url.searchParams.delete('id');
+        window.history.pushState({}, '', url.toString());
+      }
+      render();
+      setTimeout(() => jumpToEtcGroup(groupName), 60);
+    }
+
     function togglePeekCharacter(ch) {
       if (state.characterFilter === ch) {
         state.characterFilter = '전체';
@@ -776,6 +964,39 @@
       state.page = p;
       renderResults();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getEtcSectionDomId(groupName) {
+      return 'etc-sec-' + encodeURIComponent(groupName).replace(/%/g, '_');
+    }
+
+    function toggleEtcGroup(groupName) {
+      state.collapsedEtcGroups[groupName] = !state.collapsedEtcGroups[groupName];
+      renderResults();
+    }
+
+    function setAllEtcGroupsCollapsed(shouldCollapse) {
+      const groups = buildEtcGroups(getFilteredItems());
+      groups.forEach(g => {
+        state.collapsedEtcGroups[g.name] = shouldCollapse;
+      });
+      renderResults();
+    }
+
+    function jumpToEtcGroup(groupName) {
+      if (state.collapsedEtcGroups[groupName]) {
+        state.collapsedEtcGroups[groupName] = false;
+        renderResults();
+      }
+      const el = document.getElementById(getEtcSectionDomId(groupName));
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('ring-2', 'ring-emerald-400');
+        clearTimeout(window._etcHighlightTimer);
+        window._etcHighlightTimer = setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-emerald-400');
+        }, 1200);
+      }
     }
 
     function buildPageList(current, total) {
@@ -802,19 +1023,203 @@
         if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
 
         if (state.characterFilter !== '전체') {
-          const itemChars = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
-          if (!itemChars.includes(state.characterFilter)) return false;
+          if (state.characterFilter === '기타') {
+            if (!isEtcTabItem(item)) return false;
+          } else {
+            const itemChars = parseItemChars(item);
+            if (!itemChars.includes(state.characterFilter)) return false;
+          }
         }
 
         if (state.categoryFilter !== '전체' && item.category !== state.categoryFilter) return false;
 
         if (state.search) {
           const q = state.search.toLowerCase();
-          const text = `${item.name} ${item.category} ${item.character_name} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
+          const subNames = isEtcTabItem(item) ? getEtcSubGroups(item).join(' ') : '';
+          const text = `${item.name} ${item.category} ${item.character_name} ${subNames} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
           if (!text.includes(q)) return false;
         }
         return true;
       });
+    }
+
+    function buildEtcGroups(filteredItems) {
+      const map = new Map();
+      for (const item of filteredItems) {
+        const groups = getEtcSubGroups(item);
+        for (const gName of groups) {
+          if (!map.has(gName)) map.set(gName, []);
+          map.get(gName).push(item);
+        }
+      }
+
+      const namedGroups = [];
+      let fallbackGroup = null;
+
+      for (const [name, items] of map.entries()) {
+        if (items.length === 0) continue;
+        if (name === ETC_FALLBACK_NAME) {
+          fallbackGroup = { name, items, isFallback: true };
+        } else {
+          namedGroups.push({ name, items, isFallback: false });
+        }
+      }
+
+      // 굿즈가 많은 순서로 자동 정렬 (동률이면 가나다순)
+      namedGroups.sort((a, b) => {
+        if (b.items.length !== a.items.length) return b.items.length - a.items.length;
+        return a.name.localeCompare(b.name, 'ko');
+      });
+
+      if (fallbackGroup) {
+        namedGroups.push(fallbackGroup);
+      }
+      return namedGroups;
+    }
+
+    function renderItemCard(item) {
+      const st = state.collection[item.id] || null;
+      const isOwned = st === 'owned';
+      const isShipping = st === 'shipping';
+      const isWish = st === 'wishlist';
+      const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
+      const charList = parseItemChars(item);
+      const tagList = parseTags(item.hashtags);
+
+      return `
+        <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
+          <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
+            <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)" class="block w-full h-full">
+              ${item.image_url
+                ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200 ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
+                : `<div class="w-full h-full flex items-center justify-center"><span class="text-3xl opacity-30">🦖</span></div>`
+              }
+            </a>
+            ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow pointer-events-none">보유중</span>` : ''}
+            ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow pointer-events-none">배송중</span>` : ''}
+            ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow pointer-events-none">위시</span>` : ''}
+            <button type="button" onclick="openEditModal('${esc(item.id)}', event)"
+              class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/90 hover:bg-slate-900 hover:text-white text-slate-700 text-[10px] font-bold shadow border border-slate-200/80 transition">
+              수정
+            </button>
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap gap-1 mb-1">
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
+                ${charList.map(ch => `
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
+                `).join('')}
+              </div>
+              <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)"
+                class="block text-xs sm:text-sm font-bold text-slate-800 hover:text-emerald-700 leading-snug line-clamp-2">
+                ${esc(item.name)}
+              </a>
+              ${(item.price || item.store_name) ? `
+                <div class="text-[11px] text-slate-500 mt-1">
+                  ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
+                </div>
+              ` : ''}
+              ${tagList.length > 0 ? `
+                <div class="flex flex-wrap gap-1 mt-1.5">
+                  ${tagList.map(tag => `
+                    <button type="button" onclick="filterByTag('${esc(tag)}')"
+                      class="text-[10px] font-semibold text-indigo-600 hover:underline">
+                      #${esc(tag)}
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+            <div class="grid grid-cols-3 gap-1 mt-3">
+              <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
+                class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
+                ${isOwned ? '✓ 보유' : '보유'}
+              </button>
+              <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
+                class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
+                ${isShipping ? '배송중' : '배송'}
+              </button>
+              <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
+                class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
+                ${isWish ? '★ 위시' : '위시'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEtcGroupedResultsHtml(filtered) {
+      const groups = buildEtcGroups(filtered);
+      const allCollapsed = groups.length > 0 && groups.every(g => !!state.collapsedEtcGroups[g.name]);
+
+      return `
+        <!-- 점프 칩 + 전체 접기/펼치기 -->
+        <div class="bg-white rounded-2xl border shadow-sm p-3.5 mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="text-xs font-bold text-slate-700">
+              기타 캐릭터별 모아보기
+              <span class="font-normal text-slate-400 ml-1">총 ${filtered.length.toLocaleString()}개 · 굿즈 많은 순</span>
+            </div>
+            <button type="button" onclick="setAllEtcGroupsCollapsed(${!allCollapsed})"
+              class="px-2.5 py-1 rounded-lg border bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600 transition">
+              ${allCollapsed ? '▼ 모두 펼치기' : '▶ 모두 접기'}
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${groups.map(g => {
+              const isCollapsed = !!state.collapsedEtcGroups[g.name];
+              const chipLabel = g.isFallback ? '기타' : g.name;
+              return `
+                <button type="button" onclick="jumpToEtcGroup('${esc(g.name)}')"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition ${g.isFallback ? 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100' : 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800 hover:bg-emerald-100'} ${isCollapsed ? 'opacity-70' : ''}">
+                  <span>${esc(chipLabel)}</span>
+                  <span class="text-[10px] font-extrabold opacity-75">${g.items.length}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 섹션별 한 페이지 펼침 (역삼각형 접기/펼치기 지원) -->
+        <div class="space-y-4">
+          ${groups.map(g => {
+            const isCollapsed = !!state.collapsedEtcGroups[g.name];
+            const ownedInGroup = g.items.filter(i => state.collection[i.id] === 'owned').length;
+            const secId = getEtcSectionDomId(g.name);
+            const headingTitle = g.isFallback ? '기타 (미분류)' : g.name;
+
+            return `
+              <section id="${secId}" class="bg-white rounded-2xl border shadow-sm overflow-hidden transition scroll-mt-4">
+                <button type="button" onclick="toggleEtcGroup('${esc(g.name)}')"
+                  aria-expanded="${!isCollapsed}"
+                  class="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition ${!isCollapsed ? 'border-b border-slate-100' : ''}">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="etc-caret text-xs text-slate-500 ${isCollapsed ? 'collapsed' : ''}">▼</span>
+                    <h2 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${esc(headingTitle)}</h2>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${g.isFallback ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-800'}">
+                      ${g.items.length}개
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[11px] font-semibold text-slate-400">보유 ${ownedInGroup}/${g.items.length}</span>
+                    <span class="text-[11px] font-bold text-slate-500">${isCollapsed ? '펼치기' : '숨기기'}</span>
+                  </div>
+                </button>
+
+                ${!isCollapsed ? `
+                  <div class="p-3 sm:p-4 bg-slate-50/40">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                      ${g.items.map(renderItemCard).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </section>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     function renderResultsHtml() {
@@ -823,13 +1228,6 @@
       }
 
       const filtered = getFilteredItems();
-      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-      if (state.page > totalPages) state.page = totalPages;
-      if (state.page < 1) state.page = 1;
-
-      const startIdx = (state.page - 1) * PAGE_SIZE;
-      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
-      const pageButtons = buildPageList(state.page, totalPages);
 
       if (filtered.length === 0) {
         return `
@@ -840,6 +1238,19 @@
         `;
       }
 
+      // '기타' 탭 선택 시 토벌수첩처럼 한 페이지 섹션별 나열
+      if (state.characterFilter === '기타') {
+        return renderEtcGroupedResultsHtml(filtered);
+      }
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      const startIdx = (state.page - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+      const pageButtons = buildPageList(state.page, totalPages);
+
       return `
         <div class="flex items-center justify-between text-xs text-slate-500 px-1 mb-2.5">
           <span>검색 결과 <b class="text-slate-800">${filtered.length.toLocaleString()}</b>개 중 ${(startIdx + 1).toLocaleString()}-${Math.min(startIdx + PAGE_SIZE, filtered.length).toLocaleString()}번째</span>
@@ -847,78 +1258,7 @@
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          ${pageItems.map(item => {
-            const st = state.collection[item.id] || null;
-            const isOwned = st === 'owned';
-            const isShipping = st === 'shipping';
-            const isWish = st === 'wishlist';
-            const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
-            const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
-            const tagList = parseTags(item.hashtags);
-
-            return `
-              <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
-                <div class="relative aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">
-                  <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)" class="block w-full h-full">
-                    ${item.image_url
-                      ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200 ${!isOwned && !isShipping ? 'opacity-90' : ''}" />`
-                      : `<div class="w-full h-full flex items-center justify-center"><span class="text-3xl opacity-30">🦖</span></div>`
-                    }
-                  </a>
-                  ${isOwned ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow pointer-events-none">보유중</span>` : ''}
-                  ${isShipping ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shadow pointer-events-none">배송중</span>` : ''}
-                  ${isWish ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow pointer-events-none">위시</span>` : ''}
-                  <button type="button" onclick="openEditModal('${esc(item.id)}', event)"
-                    class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/90 hover:bg-slate-900 hover:text-white text-slate-700 text-[10px] font-bold shadow border border-slate-200/80 transition">
-                    수정
-                  </button>
-                </div>
-                <div class="p-3 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div class="flex flex-wrap gap-1 mb-1">
-                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
-                      ${charList.map(ch => `
-                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
-                      `).join('')}
-                    </div>
-                    <a href="?id=${encodeURIComponent(item.id)}" onclick="openDetail('${esc(item.id)}', event)"
-                      class="block text-xs sm:text-sm font-bold text-slate-800 hover:text-emerald-700 leading-snug line-clamp-2">
-                      ${esc(item.name)}
-                    </a>
-                    ${(item.price || item.store_name) ? `
-                      <div class="text-[11px] text-slate-500 mt-1">
-                        ${item.price ? `${Number(item.price).toLocaleString()}` : ''}${item.price && item.store_name ? ' · ' : ''}${item.store_name ? esc(item.store_name) : ''}
-                      </div>
-                    ` : ''}
-                    ${tagList.length > 0 ? `
-                      <div class="flex flex-wrap gap-1 mt-1.5">
-                        ${tagList.map(tag => `
-                          <button type="button" onclick="filterByTag('${esc(tag)}')"
-                            class="text-[10px] font-semibold text-indigo-600 hover:underline">
-                            #${esc(tag)}
-                          </button>
-                        `).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                  <div class="grid grid-cols-3 gap-1 mt-3">
-                    <button onclick="toggleStatus('${esc(item.id)}', 'owned')"
-                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isOwned ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
-                      ${isOwned ? '✓ 보유' : '보유'}
-                    </button>
-                    <button onclick="toggleStatus('${esc(item.id)}', 'shipping')"
-                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isShipping ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'}">
-                      ${isShipping ? '배송중' : '배송'}
-                    </button>
-                    <button onclick="toggleStatus('${esc(item.id)}', 'wishlist')"
-                      class="py-1.5 rounded-lg text-[11px] font-bold transition ${isWish ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700'}">
-                      ${isWish ? '★ 위시' : '위시'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            `;
-          }).join('')}
+          ${pageItems.map(renderItemCard).join('')}
         </div>
 
         ${totalPages > 1 ? `
@@ -989,13 +1329,13 @@
       const isOwned = st === 'owned';
       const isShipping = st === 'shipping';
       const isWish = st === 'wishlist';
-      const charList = (item.character_name || '').split(',').map(s => s.trim()).filter(Boolean);
+      const charList = parseItemChars(item);
       const tagList = parseTags(item.hashtags);
 
       const related = state.items
         .filter(other => {
           if (String(other.id) === String(item.id)) return false;
-          const otherChars = (other.character_name || '').split(',').map(s => s.trim());
+          const otherChars = parseItemChars(other);
           const sameChar = charList.some(c => otherChars.includes(c));
           return other.category === item.category && sameChar;
         })
@@ -1042,12 +1382,18 @@
                     class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
                     ${esc(item.category || '기타')}
                   </button>
-                  ${charList.map(ch => `
-                    <button type="button" onclick="state.detailId=null;setCharacterFilter('${esc(ch)}');window.history.pushState({},'',window.location.pathname);"
-                      class="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold">
-                      ${esc(ch)}
-                    </button>
-                  `).join('')}
+                  ${charList.map(ch => {
+                    const isSub = ETC_SUB_CHAR_NAMES.includes(ch);
+                    const clickHandler = isSub
+                      ? `openEtcAndJump('${esc(ch)}')`
+                      : `state.detailId=null;setCharacterFilter('${esc(ch)}');window.history.pushState({},'',window.location.pathname);`;
+                    return `
+                      <button type="button" onclick="${clickHandler}"
+                        class="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold">
+                        ${esc(ch)}
+                      </button>
+                    `;
+                  }).join('')}
                 </div>
 
                 <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug break-keep">
