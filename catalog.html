@@ -138,6 +138,11 @@
         </div>
 
         <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">구분 (선택 · 중복 가능)</label>
+          <div id="modalTypeChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">캐릭터 * (다중 선택 가능 · 선택한 캐릭터에 모두 표시)</label>
           <div id="modalCharChips" class="flex flex-wrap gap-1.5"></div>
 
@@ -162,12 +167,13 @@
         </div>
 
         <div class="flex flex-wrap gap-1 -mt-1.5">
-          <button type="button" onclick="document.getElementById('ciStore').value='치이카와 마켓'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+치이카와 마켓</button>
-          <button type="button" onclick="document.getElementById('ciStore').value='치이카와 랜드'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+치이카와 랜드</button>
-          <button type="button" onclick="document.getElementById('ciStore').value='나가노 마켓'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+나가노 마켓</button>
-          <button type="button" onclick="document.getElementById('ciStore').value='크레인게임'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+크레인게임</button>
-          <button type="button" onclick="document.getElementById('ciStore').value='100엔샵'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+100엔샵</button>
-          <button type="button" onclick="document.getElementById('ciStore').value='쿠지'" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+쿠지</button>
+          <button type="button" onclick="pickModalStore('치이카와 마켓')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+치이카와 마켓</button>
+          <button type="button" onclick="pickModalStore('치이카와 랜드')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+치이카와 랜드</button>
+          <button type="button" onclick="pickModalStore('나가노 마켓')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+나가노 마켓</button>
+          <button type="button" onclick="pickModalStore('크레인게임')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+크레인게임</button>
+          <button type="button" onclick="pickModalStore('100엔샵')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+100엔샵</button>
+          <button type="button" onclick="pickModalStore('쿠지')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+쿠지</button>
+          <button type="button" onclick="pickModalStore('가챠')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600">+가챠</button>
         </div>
 
         <div>
@@ -196,14 +202,50 @@
       '누이',
       '아크릴',
       '피규어',
+      '메지루시',
+      '마그넷',
       '캔뱃지',
       '의류/가방/파우치',
-      '일본 지역한정 마스코트',
-      '일본 지역한정 플레이트',
+      '주방/식기',
+      '리빙/생활',
+      '뷰티',
+      '식품',
       '문구',
       '스티커',
+      '일본 지역한정 마스코트',
+      '일본 지역한정 플레이트',
       '기타',
     ];
+
+    const RELEASE_TYPES = ['콜라보', '프라이즈', '쿠지', '특전', '가챠'];
+
+    const RELEASE_TYPE_STYLES = {
+      '콜라보': {
+        active: 'bg-violet-600 text-white border-violet-600 shadow-sm',
+        idle: 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100',
+        badge: 'bg-violet-50 text-violet-700 border border-violet-200/80',
+      },
+      '프라이즈': {
+        active: 'bg-sky-600 text-white border-sky-600 shadow-sm',
+        idle: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
+        badge: 'bg-sky-50 text-sky-700 border border-sky-200/80',
+      },
+      '쿠지': {
+        active: 'bg-amber-500 text-white border-amber-500 shadow-sm',
+        idle: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+        badge: 'bg-amber-50 text-amber-800 border border-amber-200/80',
+      },
+      '특전': {
+        active: 'bg-rose-600 text-white border-rose-600 shadow-sm',
+        idle: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+        badge: 'bg-rose-50 text-rose-700 border border-rose-200/80',
+      },
+      '가챠': {
+        active: 'bg-teal-600 text-white border-teal-600 shadow-sm',
+        idle: 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100',
+        badge: 'bg-teal-50 text-teal-700 border border-teal-200/80',
+      },
+    };
 
     const CHIIKAWA_CHARS = [
       '치이카와', '하치와레', '우사기', '모몽가',
@@ -323,11 +365,13 @@
       characterFilter: '전체',
       prevCharacterFilter: '전체',
       categoryFilter: '전체',
+      typeFilters: [],
       page: 1,
       detailId: new URLSearchParams(window.location.search).get('id'),
       loading: true,
       editingItemId: null,
       selectedCategory: '마스코트',
+      selectedTypes: [],
       selectedChars: ['치이카와'],
       modalSubCharOpen: false,
       collapsedEtcGroups: {},
@@ -448,6 +492,23 @@
         .filter(Boolean);
     }
 
+    function getItemReleaseTypes(item) {
+      const found = new Set();
+      const tags = parseTags(item.hashtags);
+      for (const t of tags) {
+        if (RELEASE_TYPES.includes(t)) found.add(t);
+      }
+      const store = (item.store_name || '').trim();
+      if (/크레인게임|프라이즈|게임센터/.test(store)) found.add('프라이즈');
+      if (/쿠지|くじ/.test(store)) found.add('쿠지');
+      if (/가챠|캡슐|ガチャ/.test(store)) found.add('가챠');
+      return RELEASE_TYPES.filter(t => found.has(t));
+    }
+
+    function getRegularTags(item) {
+      return parseTags(item.hashtags).filter(t => !RELEASE_TYPES.includes(t));
+    }
+
     function getItemById(id) {
       return state.items.find(i => String(i.id) === String(id)) || null;
     }
@@ -518,6 +579,20 @@
         }).join('');
       }
 
+      const typeBox = document.getElementById('modalTypeChips');
+      if (typeBox) {
+        typeBox.innerHTML = RELEASE_TYPES.map(t => {
+          const active = state.selectedTypes.includes(t);
+          const style = RELEASE_TYPE_STYLES[t];
+          return `
+            <button type="button" onclick="toggleModalType('${esc(t)}')"
+              class="px-2.5 py-1 rounded-full text-xs font-bold border transition ${active ? style.active : style.idle}">
+              ${active ? '✓ ' : ''}${esc(t)}
+            </button>
+          `;
+        }).join('');
+      }
+
       const charBox = document.getElementById('modalCharChips');
       if (charBox) {
         charBox.innerHTML = CHIIKAWA_CHARS.map(ch => {
@@ -554,6 +629,24 @@
     function selectModalCategory(cat) {
       state.selectedCategory = cat;
       renderModalChips();
+    }
+
+    function toggleModalType(t) {
+      const idx = state.selectedTypes.indexOf(t);
+      if (idx >= 0) state.selectedTypes.splice(idx, 1);
+      else state.selectedTypes.push(t);
+      renderModalChips();
+    }
+
+    function pickModalStore(storeName) {
+      const el = document.getElementById('ciStore');
+      if (el) el.value = storeName;
+      const autoTypeMap = { '크레인게임': '프라이즈', '쿠지': '쿠지', '가챠': '가챠' };
+      const mapped = autoTypeMap[storeName];
+      if (mapped && !state.selectedTypes.includes(mapped)) {
+        state.selectedTypes.push(mapped);
+        renderModalChips();
+      }
     }
 
     function toggleModalChar(ch) {
@@ -721,6 +814,7 @@
       document.getElementById('ciImgPreviewWrap').classList.add('hidden');
 
       state.selectedCategory = '마스코트';
+      state.selectedTypes = [];
       state.selectedChars = ['치이카와'];
       state.modalSubCharOpen = false;
       renderModalChips();
@@ -765,9 +859,11 @@
       document.getElementById('ciName').value = item.name || '';
       document.getElementById('ciPrice').value = item.price != null ? String(item.price) : '';
       document.getElementById('ciStore').value = item.store_name || '';
-      document.getElementById('ciTags').value = item.hashtags || '';
+      const regularTags = getRegularTags(item);
+      document.getElementById('ciTags').value = regularTags.length > 0 ? regularTags.map(t => `#${t}`).join(' ') : '';
 
       state.selectedCategory = item.category || '기타';
+      state.selectedTypes = getItemReleaseTypes(item);
       const allAllowedChars = new Set([...CHIIKAWA_CHARS, ...ETC_SUB_CHAR_NAMES]);
       const parsedChars = parseItemChars(item).filter(c => allAllowedChars.has(c));
       state.selectedChars = parsedChars.length > 0 ? parsedChars : ['기타'];
@@ -824,7 +920,8 @@
         const price = priceRaw ? Number(priceRaw) : null;
         const storeName = document.getElementById('ciStore').value.trim() || null;
         const tagsArr = parseTags(document.getElementById('ciTags').value);
-        const hashtags = tagsArr.length > 0 ? tagsArr.map(t => `#${t}`).join(' ') : null;
+        const mergedTags = [...new Set([...state.selectedTypes, ...tagsArr])];
+        const hashtags = mergedTags.length > 0 ? mergedTags.map(t => `#${t}`).join(' ') : null;
 
         if (isEdit) {
           const prevItem = getItemById(state.editingItemId);
@@ -960,6 +1057,33 @@
       render();
     }
 
+    function toggleTypeFilter(t) {
+      const idx = state.typeFilters.indexOf(t);
+      if (idx >= 0) state.typeFilters.splice(idx, 1);
+      else state.typeFilters.push(t);
+      state.page = 1;
+      render();
+    }
+
+    function clearTypeFilters() {
+      state.typeFilters = [];
+      state.page = 1;
+      render();
+    }
+
+    function filterByReleaseType(t) {
+      state.detailId = null;
+      state.typeFilters = [t];
+      state.page = 1;
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('id')) {
+        url.searchParams.delete('id');
+        window.history.pushState({}, '', url.toString());
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function goToPage(p) {
       state.page = p;
       renderResults();
@@ -1033,10 +1157,16 @@
 
         if (state.categoryFilter !== '전체' && item.category !== state.categoryFilter) return false;
 
+        if (state.typeFilters.length > 0) {
+          const itemTypes = getItemReleaseTypes(item);
+          if (!state.typeFilters.every(t => itemTypes.includes(t))) return false;
+        }
+
         if (state.search) {
           const q = state.search.toLowerCase();
           const subNames = isEtcTabItem(item) ? getEtcSubGroups(item).join(' ') : '';
-          const text = `${item.name} ${item.category} ${item.character_name} ${subNames} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
+          const typeNames = getItemReleaseTypes(item).join(' ');
+          const text = `${item.name} ${item.category} ${item.character_name} ${subNames} ${typeNames} ${item.store_name || ''} ${item.hashtags || ''}`.toLowerCase();
           if (!text.includes(q)) return false;
         }
         return true;
@@ -1084,7 +1214,8 @@
       const isWish = st === 'wishlist';
       const ringClass = isOwned ? 'ring-2 ring-emerald-500' : isShipping ? 'ring-2 ring-sky-400' : '';
       const charList = parseItemChars(item);
-      const tagList = parseTags(item.hashtags);
+      const typeList = getItemReleaseTypes(item);
+      const tagList = getRegularTags(item);
 
       return `
         <div class="bg-white rounded-2xl border overflow-hidden shadow-sm flex flex-col ${ringClass}">
@@ -1107,6 +1238,9 @@
             <div>
               <div class="flex flex-wrap gap-1 mb-1">
                 <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(item.category)}</span>
+                ${typeList.map(t => `
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${RELEASE_TYPE_STYLES[t].badge}">${esc(t)}</span>
+                `).join('')}
                 ${charList.map(ch => `
                   <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${esc(ch)}</span>
                 `).join('')}
@@ -1330,7 +1464,8 @@
       const isShipping = st === 'shipping';
       const isWish = st === 'wishlist';
       const charList = parseItemChars(item);
-      const tagList = parseTags(item.hashtags);
+      const typeList = getItemReleaseTypes(item);
+      const tagList = getRegularTags(item);
 
       const related = state.items
         .filter(other => {
@@ -1382,6 +1517,12 @@
                     class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
                     ${esc(item.category || '기타')}
                   </button>
+                  ${typeList.map(t => `
+                    <button type="button" onclick="filterByReleaseType('${esc(t)}')"
+                      class="px-2.5 py-1 rounded-full text-xs font-bold transition ${RELEASE_TYPE_STYLES[t].idle}">
+                      ${esc(t)}
+                    </button>
+                  `).join('')}
                   ${charList.map(ch => {
                     const isSub = ETC_SUB_CHAR_NAMES.includes(ch);
                     const clickHandler = isSub
@@ -1413,6 +1554,12 @@
                     <dt class="text-xs font-semibold text-slate-400">카테고리</dt>
                     <dd class="font-semibold text-slate-700">${esc(item.category || '기타')}</dd>
                   </div>
+                  ${typeList.length > 0 ? `
+                    <div class="py-2.5 flex items-center justify-between gap-3">
+                      <dt class="text-xs font-semibold text-slate-400">구분</dt>
+                      <dd class="font-semibold text-slate-700 text-right">${esc(typeList.join(', '))}</dd>
+                    </div>
+                  ` : ''}
                   <div class="py-2.5 flex items-center justify-between gap-3">
                     <dt class="text-xs font-semibold text-slate-400">캐릭터</dt>
                     <dd class="font-semibold text-slate-700 text-right">${esc(item.character_name || '기타')}</dd>
@@ -1505,6 +1652,13 @@
       const percent = total > 0 ? Math.round((ownedCount / total) * 100) : 0;
 
       const filterCats = ['전체', ...CHIIKAWA_CATEGORIES];
+      const typeCounts = {};
+      for (const t of RELEASE_TYPES) typeCounts[t] = 0;
+      for (const item of state.items) {
+        for (const t of getItemReleaseTypes(item)) {
+          typeCounts[t] = (typeCounts[t] || 0) + 1;
+        }
+      }
 
       document.getElementById('app').innerHTML = `
         ${renderHeader()}
@@ -1613,13 +1767,42 @@
           </div>
 
           <!-- 카테고리 필터 -->
-          <div class="flex flex-wrap gap-1.5 pt-2 border-t">
-            ${filterCats.map(cat => `
-              <button onclick="setCategoryFilter('${esc(cat)}')"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${state.categoryFilter === cat ? 'bg-slate-800 text-white' : 'bg-slate-50 border text-slate-600 hover:bg-slate-100'}">
-                ${esc(cat)}
+          <div class="pt-2 border-t">
+            <div class="text-[11px] font-bold text-slate-500 mb-1.5">카테고리</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${filterCats.map(cat => `
+                <button onclick="setCategoryFilter('${esc(cat)}')"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${state.categoryFilter === cat ? 'bg-slate-800 text-white' : 'bg-slate-50 border text-slate-600 hover:bg-slate-100'}">
+                  ${esc(cat)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- 구분 필터 (콜라보·프라이즈·쿠지·특전·가챠) -->
+          <div class="pt-2 border-t">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-bold text-slate-500">구분 <span class="font-normal text-slate-400">(중복 선택 가능)</span></span>
+              ${state.typeFilters.length > 0 ? `
+                <button type="button" onclick="clearTypeFilters()" class="text-[11px] font-bold text-slate-400 hover:text-slate-700 underline">구분 초기화</button>
+              ` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="clearTypeFilters()"
+                class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${state.typeFilters.length === 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                전체
               </button>
-            `).join('')}
+              ${RELEASE_TYPES.map(t => {
+                const active = state.typeFilters.includes(t);
+                const style = RELEASE_TYPE_STYLES[t];
+                return `
+                  <button type="button" onclick="toggleTypeFilter('${esc(t)}')"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${active ? style.active : style.idle}">
+                    ${active ? '✓ ' : ''}${esc(t)} <span class="text-[10px] opacity-80">${typeCounts[t] || 0}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
           </div>
         </div>
 
