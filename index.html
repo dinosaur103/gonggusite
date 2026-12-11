@@ -233,8 +233,8 @@
           <div class="flex flex-wrap gap-1.5 mt-2">
             <button type="button" onclick="document.getElementById('psDomesticFee').value=''" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">기본값(초기화)</button>
             <button type="button" onclick="document.getElementById('psDomesticFee').value='0'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">0원(직거래)</button>
-            <button type="button" onclick="document.getElementById('psDomesticFee').value='1800'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">1,800원(반택/준등기)</button>
-            <button type="button" onclick="document.getElementById('psDomesticFee').value='3500'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">3,500원(일반택배)</button>
+            <button type="button" onclick="document.getElementById('psDomesticFee').value='2000'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">2,000원(반택)</button>
+            <button type="button" onclick="document.getElementById('psDomesticFee').value='4000'" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-600">4,000원(일반택배)</button>
           </div>
         </div>
 
@@ -855,7 +855,11 @@
                 <div id="crDomFeeWrap">
                   <label class="block text-xs font-semibold text-slate-600 mb-1">1인당 기본 국내배송비 (원)</label>
                   <input id="crDomFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="2000" class="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                  <p class="text-[11px] text-slate-400 mt-0.5">기본 2,000원 자동 적용 · 나중에 참여자별로 개별 수정할 수 있어요.</p>
+                  <div class="flex flex-wrap gap-1.5 mt-1.5">
+                    <button type="button" onclick="document.getElementById('crDomFee').value='2000'" class="px-2 py-1 rounded-md bg-white border hover:bg-slate-100 text-[11px] font-semibold text-slate-600">2,000원(반택)</button>
+                    <button type="button" onclick="document.getElementById('crDomFee').value='4000'" class="px-2 py-1 rounded-md bg-white border hover:bg-slate-100 text-[11px] font-semibold text-slate-600">4,000원(일반택배)</button>
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-1">기본 2,000원 자동 적용 · 나중에 참여자별로 개별 수정할 수 있어요.</p>
                 </div>
               </div>
 
@@ -2643,7 +2647,11 @@
               <div id="erDomFeeWrap">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">1인당 기본 국내배송비 (원)</label>
                 <input id="erDomFee" type="text" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" value="${stats.domesticBaseFee}" class="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
-                <p class="text-[11px] text-slate-400 mt-0.5">아래 '참여자별 배송비 개별 수정'에서 사람마다 다르게 고칠 수 있어요.</p>
+                <div class="flex flex-wrap gap-1.5 mt-1.5">
+                  <button type="button" onclick="document.getElementById('erDomFee').value='2000'" class="px-2 py-1 rounded-md bg-white border hover:bg-slate-100 text-[11px] font-semibold text-slate-600">2,000원(반택)</button>
+                  <button type="button" onclick="document.getElementById('erDomFee').value='4000'" class="px-2 py-1 rounded-md bg-white border hover:bg-slate-100 text-[11px] font-semibold text-slate-600">4,000원(일반택배)</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1">아래 '참여자별 배송비 개별 수정'에서 사람마다 다르게 고칠 수 있어요.</p>
               </div>
             </div>
 
