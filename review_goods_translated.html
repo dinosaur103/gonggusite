@@ -41,85 +41,95 @@
     .crop-handle[data-dir="ne"] { top: -7px; right: -7px; cursor: nesw-resize; }
     .crop-handle[data-dir="sw"] { bottom: -7px; left: -7px; cursor: nesw-resize; }
     .crop-handle[data-dir="se"] { bottom: -7px; right: -7px; cursor: nwse-resize; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-24">
 
-  <!-- 상단 고정 컨트롤 바 -->
+  <!-- 상단 고정 컨트롤 바 (모바일 슬림화 + 메뉴 접기 지원) -->
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="text-xl">🦖</span>
-          <div>
-            <h1 class="text-sm sm:text-base font-extrabold text-slate-900">프라이즈·가챠 원클릭 검수 화면</h1>
-            <p id="statsBar" class="text-[11px] text-slate-500">불러오는 중...</p>
+    <div class="max-w-7xl mx-auto px-2.5 sm:px-6 py-2 sm:py-3 space-y-1.5 sm:space-y-2.5">
+      <div class="flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-lg sm:text-xl shrink-0">🦖</span>
+          <div class="min-w-0">
+            <h1 class="text-xs sm:text-base font-extrabold text-slate-900 truncate">프라이즈·가챠 원클릭 검수</h1>
+            <p id="statsBar" class="text-[10px] sm:text-[11px] text-slate-500 truncate">불러오는 중...</p>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <!-- 클릭 방식 토글 -->
-          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border text-[11px]">
-            <button type="button" id="modeSingleBtn" onclick="setSelectMode('single')" class="px-2.5 py-1 rounded-md font-bold transition">단일 1클릭</button>
-            <button type="button" id="modeMultiBtn" onclick="setSelectMode('multi')" class="px-2.5 py-1 rounded-md font-bold transition">다중 선택</button>
-          </div>
-
-          <button type="button" id="imgProxyBtn" onclick="toggleImageProxy()" title="파레이드 등 일본 사이트 타임아웃 시 우회 서버(wsrv.nl)로 이미지를 불러옵니다"
-            class="px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-bold transition">
-            🖼 이미지 우회: ON
-          </button>
-
+        <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="syncStatusBtn" onclick="manualCloudSync()" title="클릭하면 Supabase에서 최신 수정 내역을 즉시 불러옵니다"
-            class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-bold transition">
-            ☁️ 연결 확인 중...
+            class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[10px] sm:text-[11px] font-bold transition">
+            ☁️ 연결 중
           </button>
 
-          <button type="button" id="authBtn" onclick="onAuthBtnClick()" class="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold transition">
-            🔑 공룡도감 로그인
-          </button>
-
-          <button type="button" id="undoDeleteBtn" onclick="undoLastDelete()" class="hidden px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-800 transition">
-            ↩ 삭제 취소
-          </button>
-
-          <button type="button" onclick="resetToInitial()" class="px-2.5 py-1.5 rounded-lg border bg-white hover:bg-rose-50 hover:text-rose-600 text-xs font-semibold text-slate-500">
-            작업 초기화
-          </button>
-
-          <label class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer">
-            📂 CSV 불러오기
-            <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden" onchange="importCsvFile(this)" />
-          </label>
-
-          <button type="button" onclick="downloadCsv()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition">
-            📥 CSV 다운로드 (일괄등록용)
+          <button type="button" id="mobileMenuBtn" onclick="toggleMobileMenu()"
+            class="sm:hidden px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-100 active:bg-slate-200 text-slate-800 text-[11px] font-extrabold">
+            ⚙️ 메뉴
           </button>
         </div>
       </div>
 
-      <!-- 필터 줄 -->
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex flex-wrap items-center gap-1.5" id="siteFilterBar"></div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" id="viewAllBtn" onclick="setViewFilter('all')" class="px-2.5 py-1 rounded-full font-bold transition">전체 보기</button>
-          <button type="button" id="viewIncBtn" onclick="setViewFilter('included')" class="px-2.5 py-1 rounded-full font-bold transition">등록 예정만</button>
-          <button type="button" id="viewNeedBtn" onclick="setViewFilter('need_char')" class="px-2.5 py-1 rounded-full font-bold transition">캐릭터 미지정만</button>
-          <button type="button" id="viewExcBtn" onclick="setViewFilter('excluded')" class="px-2.5 py-1 rounded-full font-bold transition">제외됨만</button>
+      <!-- 도구 버튼 모음 (모바일에서는 기본 접힘, [⚙️ 메뉴] 터치 시 펼침 / PC에서는 항상 표시) -->
+      <div id="topToolsDrawer" class="hidden sm:flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+        <!-- 클릭 방식 토글 -->
+        <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border text-[11px]">
+          <button type="button" id="modeSingleBtn" onclick="setSelectMode('single')" class="px-2 py-1 rounded-md font-bold transition">단일 1클릭</button>
+          <button type="button" id="modeMultiBtn" onclick="setSelectMode('multi')" class="px-2 py-1 rounded-md font-bold transition">다중 선택</button>
+        </div>
+
+        <button type="button" id="imgProxyBtn" onclick="toggleImageProxy()" title="일본 사이트 이미지 우회 로드"
+          class="px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-bold transition">
+          🖼 이미지 우회: ON
+        </button>
+
+        <button type="button" id="authBtn" onclick="onAuthBtnClick()" class="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] sm:text-xs font-extrabold transition">
+          🔑 공룡도감 로그인
+        </button>
+
+        <button type="button" id="undoDeleteBtn" onclick="undoLastDelete()" class="hidden px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] sm:text-xs font-bold text-amber-800 transition">
+          ↩ 삭제 취소
+        </button>
+
+        <button type="button" onclick="resetToInitial()" class="px-2.5 py-1.5 rounded-lg border bg-white hover:bg-rose-50 hover:text-rose-600 text-[11px] sm:text-xs font-semibold text-slate-500">
+          초기화
+        </button>
+
+        <label class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] sm:text-sm font-extrabold shadow-sm transition cursor-pointer">
+          📂 CSV 불러오기
+          <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden" onchange="importCsvFile(this)" />
+        </label>
+
+        <button type="button" onclick="downloadCsv()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-sm font-extrabold shadow-sm transition">
+          📥 CSV 다운로드
+        </button>
+      </div>
+
+      <!-- 필터 줄 (모바일에서는 가로 스크롤 한 줄로 슬림하게 표시) -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-[11px] sm:text-xs">
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5" id="siteFilterBar"></div>
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap">
+          <button type="button" id="viewAllBtn" onclick="setViewFilter('all')" class="px-2.5 py-1 rounded-full font-bold transition shrink-0">전체 보기</button>
+          <button type="button" id="viewIncBtn" onclick="setViewFilter('included')" class="px-2.5 py-1 rounded-full font-bold transition shrink-0">등록 예정만</button>
+          <button type="button" id="viewNeedBtn" onclick="setViewFilter('need_char')" class="px-2.5 py-1 rounded-full font-bold transition shrink-0">캐릭터 미지정만</button>
+          <button type="button" id="viewExcBtn" onclick="setViewFilter('excluded')" class="px-2.5 py-1 rounded-full font-bold transition shrink-0">제외됨만</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- 안내 배너 -->
-  <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-4">
+  <!-- 안내 배너 (PC에서만 표시해 모바일 화면 공간 확보) -->
+  <div class="hidden sm:block max-w-7xl mx-auto px-3 sm:px-6 pt-4">
     <div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 text-xs text-emerald-900 leading-relaxed flex flex-wrap items-center justify-between gap-2">
       <div>
         <b>빠른 사용법:</b>
         ① 검수·수정은 <b>로그인 없이</b> 자유롭게 가능 ·
         ② 자르기는 <b>1:1 정사각형</b>으로 자동 고정 ·
-        ③ 오른쪽 위 <b>[🔑 공룡도감 로그인]</b> 후 각 상품의 <b>[🚀 바로 등록]</b>으로 즉시 도감에 올리거나, <b>[📥 CSV 다운로드]</b>로 일괄 등록하세요!
+        ③ <b>[🔑 공룡도감 로그인]</b> 후 각 상품의 <b>[🚀 바로 등록]</b>으로 즉시 등록하거나 <b>[📥 CSV 다운로드]</b>로 일괄 등록하세요!
       </div>
-      <span class="text-[11px] text-emerald-700 font-semibold">작업 내용은 브라우저에 자동 임시저장됩니다</span>
+      <span class="text-[11px] text-emerald-700 font-semibold">Supabase 실시간 동기화 지원</span>
     </div>
   </div>
 
@@ -276,9 +286,11 @@
 
     let products = [];
     let selectMode = 'multi'; // 'single' | 'multi'
-    let siteFilter = 'all';
+    let siteFilter = localStorage.getItem('gg_site_filter') || 'bk';
     let viewFilter = 'all';
     let openSubCharCards = {};
+    let openMobileProdDetails = {};
+    let mobileMenuOpen = false;
     let deleteUndoStack = [];
     let authState = { username: '', token: '' };
     let isRegistering = false;
@@ -606,6 +618,25 @@
 
     function setSiteFilter(key) {
       siteFilter = key;
+      try { localStorage.setItem('gg_site_filter', key); } catch (e) {}
+      render();
+    }
+
+    function toggleMobileMenu() {
+      mobileMenuOpen = !mobileMenuOpen;
+      const drawer = document.getElementById('topToolsDrawer');
+      const btn = document.getElementById('mobileMenuBtn');
+      if (drawer) {
+        if (mobileMenuOpen) drawer.classList.remove('hidden');
+        else drawer.classList.add('hidden');
+      }
+      if (btn) {
+        btn.textContent = mobileMenuOpen ? '✕ 닫기' : '⚙️ 메뉴';
+      }
+    }
+
+    function toggleMobileProdDetail(pi) {
+      openMobileProdDetails[pi] = !openMobileProdDetails[pi];
       render();
     }
 
@@ -1231,26 +1262,30 @@
           : 'px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:bg-slate-200';
       }
 
-      const siteCounts = { all: 0, parade: 0, gashapon: 0, kitan: 0, csv_import: 0 };
+      const siteCounts = { all: 0, bk: 0, parade: 0, gashapon: 0, kitan: 0, csv_import: 0 };
       for (const p of products) {
         siteCounts.all += 1;
         siteCounts[p.site_key] = (siteCounts[p.site_key] || 0) + 1;
+        if (p.site_key === 'gashapon' || p.site_key === 'kitan') {
+          siteCounts.bk += 1;
+        }
       }
 
       const siteBar = document.getElementById('siteFilterBar');
       if (siteBar) {
         const siteItems = [
-          ['all', `전체 사이트 (${siteCounts.all})`],
-          ['parade', `파레이드 (${siteCounts.parade || 0})`],
-          ['gashapon', `반다이 가샤폰 (${siteCounts.gashapon || 0})`],
+          ['bk', `반다이+키탄 (${siteCounts.bk})`],
+          ['gashapon', `반다이 (${siteCounts.gashapon || 0})`],
           ['kitan', `키탄클럽 (${siteCounts.kitan || 0})`],
+          ['parade', `파레이드 (${siteCounts.parade || 0})`],
+          ['all', `전체 (${siteCounts.all})`],
         ];
         if (siteCounts.csv_import > 0) {
-          siteItems.push(['csv_import', `CSV 추가 (${siteCounts.csv_import})`]);
+          siteItems.push(['csv_import', `CSV (${siteCounts.csv_import})`]);
         }
         siteBar.innerHTML = siteItems.map(([k, label]) => `
           <button type="button" onclick="setSiteFilter('${k}')"
-            class="px-2.5 py-1 rounded-lg font-bold border transition ${siteFilter === k ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+            class="px-2.5 py-1 rounded-lg font-bold border transition shrink-0 ${siteFilter === k ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
             ${label}
           </button>
         `).join('');
@@ -1266,12 +1301,19 @@
         const el = document.getElementById(id);
         if (!el) continue;
         el.className = viewFilter === k
-          ? 'px-2.5 py-1 rounded-full font-bold bg-emerald-600 text-white shadow-sm transition'
-          : 'px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+          ? 'px-2.5 py-1 rounded-full font-bold bg-emerald-600 text-white shadow-sm transition shrink-0'
+          : 'px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0';
       }
     }
 
+    function matchesSiteFilter(p) {
+      if (siteFilter === 'all') return true;
+      if (siteFilter === 'bk') return p.site_key === 'gashapon' || p.site_key === 'kitan';
+      return p.site_key === siteFilter;
+    }
+
     function updateStatsBar() {
+      let totalProds = 0;
       let totalImgs = 0;
       let included = 0;
       let excluded = 0;
@@ -1279,6 +1321,8 @@
       const dups = computeDuplicateTitleSet();
 
       for (const p of products) {
+        if (!matchesSiteFilter(p)) continue;
+        totalProds++;
         for (const v of p.variants) {
           totalImgs++;
           if (v.excluded) {
@@ -1290,10 +1334,10 @@
         }
       }
 
-      const dupWarn = dups.size > 0 ? ` · ⚠️ 제목 중복 ${dups.size}건` : '';
+      const dupWarn = dups.size > 0 ? ` · 중복 ${dups.size}` : '';
       document.getElementById('statsBar').innerHTML =
-        `상품 ${products.length}종 · 사진 총 <b>${totalImgs}장</b> · <span class="text-emerald-700 font-bold">등록 예정 ${included}개</span> · 제외 ${excluded}개 · ` +
-        `<span class="${needChar > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}">캐릭터 미지정 ${needChar}개</span>` +
+        `상품 ${totalProds}종 · <span class="text-emerald-700 font-bold">등록 ${included}</span> · 제외 ${excluded} · ` +
+        `<span class="${needChar > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}">미지정 ${needChar}</span>` +
         `<span class="text-rose-600 font-bold">${dupWarn}</span>`;
     }
 
@@ -1303,7 +1347,7 @@
       const dups = computeDuplicateTitleSet();
       const app = document.getElementById('app');
 
-      const visibleProducts = products.filter(p => siteFilter === 'all' || p.site_key === siteFilter);
+      const visibleProducts = products.filter(p => matchesSiteFilter(p));
 
       if (visibleProducts.length === 0) {
         app.innerHTML = `<div class="bg-white rounded-2xl border p-12 text-center text-sm text-slate-400">표시할 상품이 없습니다.</div>`;
@@ -1323,6 +1367,7 @@
         if (filteredVariants.length === 0) continue;
 
         const incCount = p.variants.filter(v => !v.excluded).length;
+        const prodDetailOpen = !!openMobileProdDetails[pi];
         const siteBadgeColor = p.site_key === 'parade'
           ? 'bg-sky-100 text-sky-800'
           : p.site_key === 'gashapon'
@@ -1331,48 +1376,56 @@
 
         htmlParts.push(`
           <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${siteBadgeColor}">${esc(p.site)}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">${esc(p.types)}</span>
-                  ${p.lineup_hint ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">${esc(p.lineup_hint)}</span>` : ''}
-                  <span class="text-[11px] text-slate-500 font-semibold">등록 ${incCount} / ${p.variants.length}장</span>
+            <div class="p-2.5 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold ${siteBadgeColor}">${esc(p.site)}</span>
+                  ${p.lineup_hint ? `<span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-emerald-100 text-emerald-800">${esc(p.lineup_hint)}</span>` : ''}
+                  <span class="text-[10px] sm:text-[11px] text-slate-500 font-semibold">등록 ${incCount}/${p.variants.length}</span>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <a href="${esc(p.source_url)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-white border hover:bg-slate-100 font-semibold text-slate-600">원본 페이지 ↗</a>
-                  <button type="button" onclick="excludeFirstVariant(${pi})" class="px-2 py-1 rounded-lg bg-white border hover:bg-slate-100 font-semibold text-slate-600">1번 사진 제외</button>
-                  <button type="button" onclick="setProductAllExcluded(${pi}, false)" class="px-2 py-1 rounded-lg bg-white border hover:bg-emerald-50 font-semibold text-emerald-700">전체 포함</button>
-                  <button type="button" onclick="setProductAllExcluded(${pi}, true)" class="px-2 py-1 rounded-lg bg-white border hover:bg-rose-50 font-semibold text-rose-600">전체 제외</button>
+
+                <div class="flex items-center gap-1 text-[11px]">
                   <button type="button" onclick="registerProductDirectly(${pi})"
                     title="${authState.token ? '등록 예정 사진을 공룡도감에 바로 등록합니다' : '공룡도감 로그인 후 바로 등록할 수 있습니다'}"
-                    class="px-2.5 py-1 rounded-lg font-extrabold transition shadow-sm ${authState.token ? (p._registered ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white') : 'bg-slate-200 hover:bg-indigo-600 text-slate-600 hover:text-white'}">
-                    ${p._registered ? '✅ 바로 등록됨' : '🚀 바로 등록'}
+                    class="px-2.5 py-1 rounded-lg font-extrabold transition shadow-sm ${authState.token ? (p._registered ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white') : 'bg-slate-200 hover:bg-indigo-600 text-slate-700 hover:text-white'}">
+                    ${p._registered ? '✅ 등록됨' : '🚀 바로 등록'}
                   </button>
-                  <button type="button" onclick="addCustomVariantUrl(${pi})" class="px-2 py-1 rounded-lg bg-white border hover:bg-indigo-50 font-semibold text-indigo-700">+ 사진 URL 추가</button>
-                  <button type="button" onclick="deleteProduct(${pi})" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white font-bold text-rose-700 transition">🗑 상품 삭제</button>
+                  <button type="button" onclick="toggleMobileProdDetail(${pi})"
+                    class="sm:hidden px-2 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-600">
+                    ${prodDetailOpen ? '▲ 접기' : '⋯ 더보기'}
+                  </button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <!-- 보조 버튼 줄 (PC는 항상 표시, 모바일은 [⋯ 더보기] 터치 시 표시) -->
+              <div class="${prodDetailOpen ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-1.5 text-[11px]">
+                <a href="${esc(p.source_url)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-white border hover:bg-slate-100 font-semibold text-slate-600">원본 ↗</a>
+                <button type="button" onclick="excludeFirstVariant(${pi})" class="px-2 py-1 rounded-lg bg-white border hover:bg-slate-100 font-semibold text-slate-600">1번 제외</button>
+                <button type="button" onclick="setProductAllExcluded(${pi}, false)" class="px-2 py-1 rounded-lg bg-white border hover:bg-emerald-50 font-semibold text-emerald-700">전체 포함</button>
+                <button type="button" onclick="setProductAllExcluded(${pi}, true)" class="px-2 py-1 rounded-lg bg-white border hover:bg-rose-50 font-semibold text-rose-600">전체 제외</button>
+                <button type="button" onclick="addCustomVariantUrl(${pi})" class="px-2 py-1 rounded-lg bg-white border hover:bg-indigo-50 font-semibold text-indigo-700">+ URL 추가</button>
+                <button type="button" onclick="deleteProduct(${pi})" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white font-bold text-rose-700 transition">🗑 삭제</button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-2">
                 <div class="sm:col-span-5">
-                  <label class="block text-[10px] font-bold text-slate-400 mb-0.5">기본 상품명 (원문: ${esc(p.raw_title)})</label>
+                  <label class="hidden sm:block text-[10px] font-bold text-slate-400 mb-0.5">기본 상품명 (원문: ${esc(p.raw_title)})</label>
                   <input type="text" value="${esc(p.base_title)}" oninput="updateProductField(${pi}, 'base_title', this.value)"
                     class="w-full border rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
-                <div class="sm:col-span-2">
+                <div class="${prodDetailOpen ? 'block' : 'hidden'} sm:block sm:col-span-2">
                   <label class="block text-[10px] font-bold text-slate-400 mb-0.5">카테고리</label>
                   <select onchange="updateProductField(${pi}, 'category', this.value)"
                     class="w-full border rounded-lg px-2 py-1.5 text-xs font-semibold bg-white">
                     ${CATEGORIES.map(c => `<option value="${esc(c)}" ${p.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
                   </select>
                 </div>
-                <div class="sm:col-span-2">
+                <div class="${prodDetailOpen ? 'block' : 'hidden'} sm:block sm:col-span-2">
                   <label class="block text-[10px] font-bold text-slate-400 mb-0.5">가격 (숫자)</label>
                   <input type="text" inputmode="numeric" value="${esc(p.price)}" oninput="this.value=this.value.replace(/[^0-9]/g,'');updateProductField(${pi}, 'price', this.value)"
                     placeholder="미정" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white" />
                 </div>
-                <div class="sm:col-span-3">
+                <div class="${prodDetailOpen ? 'block' : 'hidden'} sm:block sm:col-span-3">
                   <label class="block text-[10px] font-bold text-slate-400 mb-0.5">추가 해시태그</label>
                   <input type="text" value="${esc(p.hashtags)}" oninput="updateProductField(${pi}, 'hashtags', this.value)"
                     class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white" />
@@ -1380,7 +1433,8 @@
               </div>
             </div>
 
-            <div class="p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            <!-- 모바일 2열(grid-cols-2) · PC 3~4열 그리드 -->
+            <div class="p-2 sm:p-4 grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3.5">
               ${filteredVariants.map(v => {
                 const vi = v._vid;
                 const finalTitle = getFinalTitle(p, v);
@@ -1393,43 +1447,43 @@
                     <div>
                       <div class="relative aspect-square bg-slate-100 overflow-hidden">
                         ${renderVariantImageHtml(pi, vi, v, finalTitle)}
-                        <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-bold">#${vi + 1}${v._registered ? ' · ✅등록됨' : ''}</span>
+                        <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-bold">#${vi + 1}${v._registered ? '✅' : ''}</span>
                         <button type="button" onclick="toggleVariantExcluded(${pi}, ${vi})"
-                          class="absolute top-2 right-2 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow transition ${v.excluded ? 'bg-slate-800 text-white hover:bg-emerald-600' : 'bg-white/95 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white'}">
-                          ${v.excluded ? '↺ 복원(포함)' : '✕ 제외'}
+                          class="absolute top-1.5 right-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold shadow transition ${v.excluded ? 'bg-slate-800 text-white hover:bg-emerald-600' : 'bg-white/95 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white'}">
+                          ${v.excluded ? '↺ 복원' : '✕ 제외'}
                         </button>
                         ${v.hint ? `
-                          <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-semibold">
+                          <span class="hidden sm:inline-block absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-semibold">
                             ${esc(v.hint)}
                           </span>
                         ` : ''}
                       </div>
 
-                      <div class="p-2.5 space-y-2">
+                      <div class="p-1.5 sm:p-2.5 space-y-1.5 sm:space-y-2">
                         <div>
-                          <div id="preview_${pi}_${vi}" class="text-[11px] font-extrabold leading-snug ${isDup ? 'text-rose-700' : 'text-slate-800'} break-keep">
+                          <div id="preview_${pi}_${vi}" class="text-[10px] sm:text-[11px] font-extrabold leading-snug ${isDup ? 'text-rose-700' : 'text-slate-800'} break-keep line-clamp-2">
                             ${esc(finalTitle)}
                           </div>
-                          ${isDup ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5">⚠️ 등록 예정 중 같은 이름이 있습니다! 아래 변형 이름을 다르게 적어주세요.</div>` : ''}
+                          ${isDup ? `<div class="text-[9px] sm:text-[10px] font-bold text-rose-600 mt-0.5">⚠️ 이름 중복! 아래 개별 이름을 다르게 적어주세요.</div>` : ''}
                           <input type="text" value="${esc(v.suffix)}" oninput="onSuffixInput(${pi}, ${vi}, this.value)"
-                            placeholder="개별 이름 (예: 하치와레, 웃는얼굴)"
-                            class="mt-1 w-full border rounded-md px-2 py-1 text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                          <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            placeholder="개별 이름 (예: 하치와레)"
+                            class="mt-1 w-full border rounded-md px-1.5 sm:px-2 py-1 text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                          <div class="mt-1 flex flex-wrap items-center gap-1">
                             <button type="button" onclick="duplicateVariant(${pi}, ${vi})"
-                              class="px-2 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-sky-800 border border-slate-200 text-[10px] font-bold transition">
-                              ⧉ 복제
+                              class="px-1.5 sm:px-2 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-sky-800 border border-slate-200 text-[10px] font-bold transition">
+                              ⧉<span class="hidden sm:inline"> 복제</span>
                             </button>
                             <button type="button" onclick="openCropModal(${pi}, ${vi})"
-                              class="px-2 py-0.5 rounded border text-[10px] font-bold transition ${v.crop ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 border-slate-200'}">
-                              ${v.crop ? '✂️ 자르기됨' : '✂️ 자르기'}
+                              class="px-1.5 sm:px-2 py-0.5 rounded border text-[10px] font-bold transition ${v.crop ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 border-slate-200'}">
+                              ✂️<span class="hidden sm:inline">${v.crop ? ' 자르기됨' : ' 자르기'}</span>
                             </button>
                             <button type="button" onclick="editVariantImage(${pi}, ${vi})"
-                              class="px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 border border-slate-200 text-[10px] font-bold transition">
-                              🖼 링크수정
+                              class="px-1.5 sm:px-2 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 border border-slate-200 text-[10px] font-bold transition">
+                              🖼<span class="hidden sm:inline"> 링크수정</span>
                             </button>
                             <button type="button" onclick="deleteVariant(${pi}, ${vi})"
-                              class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[10px] font-bold transition">
-                              🗑 삭제
+                              class="px-1.5 sm:px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[10px] font-bold transition">
+                              🗑<span class="hidden sm:inline"> 삭제</span>
                             </button>
                           </div>
                         </div>
@@ -1440,16 +1494,16 @@
                               const active = v.characters.includes(ch);
                               return `
                                 <button type="button" onclick="clickCharChip(${pi}, ${vi}, '${esc(ch)}', event)"
-                                  class="px-2 py-0.5 rounded-full text-[11px] font-bold transition ${active ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
-                                  ${active ? '✓ ' : ''}${esc(ch)}
+                                  class="px-1.5 sm:px-2 py-0.5 sm:py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold transition ${active ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'}">
+                                  ${active ? '✓' : ''}${esc(ch)}
                                 </button>
                               `;
                             }).join('')}
                           </div>
 
                           <button type="button" onclick="toggleSubCharBox(${pi}, ${vi})"
-                            class="mt-1.5 text-[10px] font-bold text-slate-400 hover:text-indigo-600">
-                            ${subOpen ? '▲ 세부 캐릭터 접기' : '▼ 세부 캐릭터 (풍뎅이·세이렌·갑옷씨 등)'}
+                            class="mt-1 text-[10px] font-bold text-slate-400 hover:text-indigo-600">
+                            ${subOpen ? '▲ 세부 접기' : '▼ 세부 캐릭터'}
                           </button>
 
                           ${subOpen ? `
@@ -1459,7 +1513,7 @@
                                 return `
                                   <button type="button" onclick="clickCharChip(${pi}, ${vi}, '${esc(ch)}', event)"
                                     class="px-1.5 py-0.5 rounded-full text-[10px] font-bold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-indigo-50 hover:text-indigo-700'}">
-                                    ${active ? '✓ ' : ''}${esc(ch)}
+                                    ${active ? '✓' : ''}${esc(ch)}
                                   </button>
                                 `;
                               }).join('')}
